@@ -69,7 +69,7 @@ Zen — единственный, кто ставится не пакетом. �
 [Zen Browser](#zen-browser) ниже.
 
 Все вспомогательные скрипты лежат в `bin/` и симлинкуются в `~/.local/bin`:
-`gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
+`focused-app-watch`, `gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
 `noctalia-telegram-theme` и `wlsunset-restart` (его вызывает `lock-and-suspend`).
 Скрипт с собственным окном и пунктом в лаунчере, `bookshelf`, уходит в
 `/usr/bin`: `.desktop` запускается с тем PATH, который оказался у лаунчера, а не

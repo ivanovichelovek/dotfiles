@@ -68,7 +68,7 @@ Zen is the one that does not come from a package. See
 [Zen Browser](#zen-browser) below.
 
 All helper scripts live in `bin/` and are symlinked into `~/.local/bin`:
-`gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
+`focused-app-watch`, `gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
 `noctalia-telegram-theme` and `wlsunset-restart` (called by
 `lock-and-suspend`). The one with a window and a launcher entry, `bookshelf`,
 goes to `/usr/bin` instead, because a `.desktop` entry is launched with

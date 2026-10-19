@@ -1,0 +1,12 @@
+[Unit]
+Description=Focused app tracker for the noctalia bar
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/focused-app-watch
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

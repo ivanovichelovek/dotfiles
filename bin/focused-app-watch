@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Следит за фокусом окон в niri и пишет в $XDG_RUNTIME_DIR/focused-app.json,
+какая программа сейчас активна. Для GUI-приложений берётся Name из .desktop,
+для терминалов — то, что запущено внутри (claude, nvim, sort.py…).
+
+Читает его плагин noctalia ivanovichelovek/focused-app (виджет в баре).
+"""
+
+import configparser
+import glob
+import json
+import os
+import select
+import subprocess
+import time
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+OUT = os.path.join(RUNTIME, "focused-app.json")
+
+TERMINALS = {"kitty", "foot", "footclient", "alacritty", "org.wezfurlong.wezterm",
+             "com.mitchellh.ghostty", "org.kde.konsole", "org.gnome.console",
+             "org.gnome.terminal", "xterm", "st", "wezterm"}
+SHELLS = {"fish", "bash", "zsh", "sh", "dash", "nu", "elvish", "xonsh", "tcsh", "ksh"}
+# Интерпретаторы: показываем не их, а запущенный скрипт.
+INTERPRETERS = {"python", "python3", "python2", "node", "nodejs", "bun", "deno", "perl", "ruby",
+                "lua", "luajit", "php", "bash", "sh", "zsh", "fish", "dash", "java", "Rscript",
+                "julia", "osascript", "tclsh", "wish", "pypy3"}
+WRAPPERS = {"sudo", "doas", "env", "nice", "ionice", "time", "nohup", "exec", "uv", "uvx",
+            "npx", "pnpx", "poetry", "pipenv", "stdbuf", "taskset", "chrt", "strace", "torsocks"}
+WRAPPER_SUBCMDS = {"run", "exec", "x"}
+
+
+# ─── Имена приложений из .desktop ───────────────────────────────────────────
+
+def desktop_index() -> dict[str, str]:
+    dirs = [os.path.expanduser("~/.local/share/applications"),
+            os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/flatpak/exports/share/applications"]
+    dirs += [os.path.join(d, "applications")
+             for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")]
+    idx: dict[str, str] = {}
+    for d in reversed(dirs):              # пользовательские перекрывают системные
+        for f in glob.glob(os.path.join(d, "**", "*.desktop"), recursive=True):
+            cp = configparser.RawConfigParser(interpolation=None, strict=False)
+            try:
+                cp.read(f, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except Exception:
+                continue
+            name = e.get("Name")
+            if not name:
+                continue
+            stem = os.path.basename(f)[:-len(".desktop")].lower()
+            idx[stem] = name
+            wm = e.get("StartupWMClass")
+            if wm:
+                idx.setdefault(wm.lower(), name)
+    return idx
+
+
+DESKTOP: dict[str, str] = {}
+DESKTOP_TS = 0.0
+
+
+def app_name(app_id: str) -> str:
+    global DESKTOP, DESKTOP_TS
+    if time.time() - DESKTOP_TS > 300:
+        DESKTOP, DESKTOP_TS = desktop_index(), time.time()
+    a = (app_id or "").lower()
+    if not a:
+        return ""
+    if a in DESKTOP:
+        return DESKTOP[a]
+    last = a.rsplit(".", 1)[-1]
+    for k, v in DESKTOP.items():
+        if k.rsplit(".", 1)[-1] == last:
+            return v
+    return app_id.rsplit(".", 1)[-1].capitalize()
+
+
+# ─── Что запущено в терминале ───────────────────────────────────────────────
+
+def cmdline(pid: int) -> list[str]:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return [x.decode(errors="replace") for x in f.read().split(b"\0") if x]
+    except OSError:
+        return []
+
+
+def label_for_argv(argv: list[str]) -> str:
+    """argv → «название программы/скрипта»."""
+    argv = list(argv)
+    while argv:
+        prog = os.path.basename(argv[0])
+        rest = argv[1:]
+        if prog in WRAPPERS:
+            rest = [a for a in rest if "=" not in a or a.startswith("-")]  # env VAR=1 cmd
+            if rest and rest[0] in WRAPPER_SUBCMDS:
+                rest = rest[1:]
+            while rest and rest[0].startswith("-"):
+                rest = rest[1:]
+            argv = rest
+            continue
+        base = prog.rstrip("0123456789.") if prog.startswith("python") else prog
+        if prog in INTERPRETERS or base in INTERPRETERS:
+            i = 0
+            while i < len(rest) and rest[i].startswith("-"):
+                if rest[i] in ("-m", "-c", "-e", "-jar"):
+                    if rest[i] == "-m" and i + 1 < len(rest):
+                        return rest[i + 1]                       # python -m http.server
+                    if rest[i] == "-jar" and i + 1 < len(rest):
+                        return os.path.basename(rest[i + 1])
+                    return prog                                  # python -c '…'
+                i += 1
+            if i < len(rest):
+                script = os.path.basename(rest[i])
+                # node /opt/foo/bin/claude → claude; python ~/.local/bin/sorter → sorter
+                return script
+            return prog
+        return prog
+    return ""
+
+
+def fg_of_shell(pid: int) -> int | None:
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            rest = f.read().rsplit(")", 1)[1].split()
+        tpgid = int(rest[5])
+        return tpgid if tpgid > 0 else None
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def children(pid: int) -> list[int]:
+    res = []
+    for t in glob.glob(f"/proc/{pid}/task/*/children"):
+        try:
+            res += [int(x) for x in open(t).read().split()]
+        except (OSError, ValueError):
+            pass
+    return res
+
+
+def comm(pid: int) -> str:
+    try:
+        return open(f"/proc/{pid}/comm").read().strip()
+    except OSError:
+        return ""
+
+
+def pretty_cwd(pid: int) -> str:
+    try:
+        c = os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        return ""
+    home = os.path.expanduser("~")
+    return "~" + c[len(home):] if c == home or c.startswith(home + "/") else c
+
+
+def kitty_rc(pid: int) -> str | None:
+    """Через удалённое управление kitty: программа в активном окне активной вкладки."""
+    sock = os.path.join(RUNTIME, f"kitty-{pid}")
+    if not os.path.exists(sock):
+        return None
+    try:
+        r = subprocess.run(["kitty", "@", "--to", f"unix:{sock}", "ls"],
+                           capture_output=True, text=True, timeout=2)
+        data = json.loads(r.stdout)
+    except Exception:
+        return None
+    for osw in data:
+        if not osw.get("is_focused"):
+            continue
+        for tab in osw.get("tabs", []):
+            if not tab.get("is_focused"):
+                continue
+            for w in tab.get("windows", []):
+                if not w.get("is_focused"):
+                    continue
+                procs = w.get("foreground_processes") or []
+                for p in procs:
+                    lbl = label_for_argv(p.get("cmdline") or [])
+                    if lbl and lbl not in SHELLS:
+                        return lbl
+                if procs:
+                    return label_for_argv(procs[0].get("cmdline") or []) or None
+    return None
+
+
+def terminal_program(pid: int, title: str) -> str | None:
+    """Что запущено в окне терминала с процессом pid (и заголовком title)."""
+    if comm(pid) == "kitty":
+        lbl = kitty_rc(pid)
+        if lbl:
+            return lbl
+    # Без удалённого управления: перебираем шеллы-потомки и угадываем по заголовку.
+    cands = []          # (label, idle, cwd)
+    for c in children(pid):
+        if comm(c) not in SHELLS:
+            continue
+        fg = fg_of_shell(c)
+        if fg is None:
+            continue
+        idle = fg == c
+        cands.append((label_for_argv(cmdline(fg)) or comm(fg), idle, pretty_cwd(c)))
+    if not cands:
+        return None
+    if len(cands) == 1:
+        return cands[0][0]
+    t = title.strip()
+    for lbl, idle, cwd in cands:
+        if idle and cwd and (t == cwd or t.endswith(" " + cwd)):
+            return lbl
+    for lbl, idle, cwd in cands:
+        if not idle and lbl and lbl.lower() in t.lower():
+            return lbl
+    busy = {lbl for lbl, idle, _ in cands if not idle}
+    # Заголовок — путь: значит, это свободный шелл.
+    if t.startswith(("~", "/")):
+        idle_l = {lbl for lbl, idle, _ in cands if idle}
+        if len(idle_l) == 1:
+            return idle_l.pop()
+    if len(busy) == 1:
+        return busy.pop()
+    return None
+
+
+# ─── Главный цикл ───────────────────────────────────────────────────────────
+
+def compute(win: dict | None) -> dict:
+    if not win:
+        return {"label": "", "app_id": "", "title": ""}
+    app_id = win.get("app_id") or ""
+    title = win.get("title") or ""
+    label = app_name(app_id)
+    if app_id.lower() in TERMINALS and win.get("pid"):
+        prog = terminal_program(win["pid"], title)
+        if prog:
+            label = prog
+    return {"label": label, "app_id": app_id, "title": title}
+
+
+def write(state: dict, last: list):
+    if state == last[0]:
+        return
+    last[0] = state
+    tmp = OUT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, ensure_ascii=False)
+    os.replace(tmp, OUT)
+
+
+def main():
+    windows: dict[int, dict] = {}
+    focused: int | None = None
+    last = [None]
+    proc = subprocess.Popen(["niri", "msg", "-j", "event-stream"], stdout=subprocess.PIPE, text=True,
+                            bufsize=1)
+    try:
+        while True:
+            r, _, _ = select.select([proc.stdout], [], [], 1.0)
+            if r:
+                line = proc.stdout.readline()
+                if not line:
+                    raise SystemExit("niri event-stream closed")
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if "WindowsChanged" in ev:
+                    windows = {w["id"]: w for w in ev["WindowsChanged"]["windows"]}
+                    focused = next((w["id"] for w in windows.values() if w.get("is_focused")), None)
+                elif "WindowOpenedOrChanged" in ev:
+                    w = ev["WindowOpenedOrChanged"]["window"]
+                    windows[w["id"]] = w
+                    if w.get("is_focused"):
+                        focused = w["id"]
+                elif "WindowClosed" in ev:
+                    windows.pop(ev["WindowClosed"]["id"], None)
+                    if focused == ev["WindowClosed"]["id"]:
+                        focused = None
+                elif "WindowFocusChanged" in ev:
+                    focused = ev["WindowFocusChanged"]["id"]
+                else:
+                    continue
+            # Без событий раз в секунду перепроверяем терминал: внутри могла смениться программа.
+            write(compute(windows.get(focused) if focused is not None else None), last)
+    finally:
+        proc.kill()
+
+
+if __name__ == "__main__":
+    main()

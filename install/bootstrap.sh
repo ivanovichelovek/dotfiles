@@ -883,7 +883,7 @@ else
         as_user ln -s "$REPO_ROOT" "$NIRI_CFG"
         info "$NIRI_CFG -> $REPO_ROOT"
 
-        for s in lock-and-suspend niri-toggle-gaps niri-stack-toggle wlsunset-restart \
+        for s in lock-and-suspend niri-toggle-gaps niri-stack-toggle focused-app-watch wlsunset-restart \
                  claude-state noctalia-telegram-theme gcal-add \
                  unar-here fix-legacy-names filemanager1-dispatch; do
             as_user ln -sf "$REPO_ROOT/bin/$s" "$USER_HOME/.local/bin/$s"
@@ -1012,6 +1012,14 @@ else
         as_user systemctl --user enable gcal-remind.timer 2>/dev/null \
             || TODO+=("systemctl --user enable gcal-remind.timer")
         info "calendar reminder timer linked into ~/.config/systemd/user"
+
+        # The bar's focused_app widget (dots/noctalia/bar.toml) only renders
+        # what this watcher writes; without it the widget stays empty.
+        as_user ln -sf "$REPO_ROOT/share/systemd/user/focused-app-watch.service" \
+                       "$USER_HOME/.config/systemd/user/focused-app-watch.service"
+        as_user systemctl --user enable focused-app-watch.service 2>/dev/null \
+            || TODO+=("systemctl --user enable --now focused-app-watch.service")
+        info "focused-app watcher linked into ~/.config/systemd/user"
 
         ICON_DIR="$USER_HOME/.local/share/icons/hicolor/scalable/apps"
         as_user mkdir -p "$ICON_DIR"
