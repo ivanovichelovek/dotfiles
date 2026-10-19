@@ -883,7 +883,7 @@ else
         as_user ln -s "$REPO_ROOT" "$NIRI_CFG"
         info "$NIRI_CFG -> $REPO_ROOT"
 
-        for s in lock-and-suspend niri-toggle-gaps wlsunset-restart \
+        for s in lock-and-suspend niri-toggle-gaps niri-stack-toggle wlsunset-restart \
                  claude-state noctalia-telegram-theme gcal-add \
                  unar-here fix-legacy-names filemanager1-dispatch; do
             as_user ln -sf "$REPO_ROOT/bin/$s" "$USER_HOME/.local/bin/$s"

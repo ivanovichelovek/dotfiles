@@ -104,6 +104,13 @@ binds {
     // Focus mode: remove gaps, corner radius and hide the shell bar.
     Mod+Shift+F repeat=false hotkey-overlay-title="Focus mode" { spawn "/home/ivanc/.local/bin/niri-toggle-gaps"; }
 
+    // Stacking mode (idea from hyprstack-shell): every window on this
+    // workspace floats free and may overlap; press again and the original
+    // columns come back. All windows move in one animation. Mod+A still flips
+    // a single window. New windows on a stacked workspace open floating —
+    // that is `niri-stack-toggle --watch` in 50-startup.kdl.
+    Mod+Shift+A repeat=false hotkey-overlay-title="Workspace: tiling / stacking" { spawn "/home/ivanc/.local/bin/niri-stack-toggle"; }
+
     // Flip the focused output 180° (and back) — open the lid flat and let
     // someone across the table read the screen the right way up.
     Mod+Ctrl+Shift+Alt+F repeat=false hotkey-overlay-title="Flip screen 180°" { spawn "/home/ivanc/.local/bin/niri-flip-screen"; }

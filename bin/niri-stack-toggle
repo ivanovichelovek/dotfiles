@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Flip the focused workspace between niri's scrolling tiling and a stacking
+(all-floating) layout, and back, with every window moving at once.
+
+The idea is borrowed from hyprstack-shell's scrolling / stacking switch. On
+Hyprland that needs a compositor plugin to animate; niri does it natively as
+long as every action lands in the same frame. So the whole switch is sent as
+one burst down a single IPC connection (~2-10 ms for a full workspace), and
+niri animates all windows together. Verified on niri 26.04 with animations
+slowed 10x: the windows travel as one motion in both directions.
+
+What is remembered (in $XDG_RUNTIME_DIR, so it lasts the session):
+  * tiling -> stacking: each window's column, row and size in the strip, so
+    the way back rebuilds the same columns in the same order.
+  * stacking -> tiling: nothing. niri itself keeps each window's last floating
+    position and size, and hands them back the next time it floats.
+  * which windows have been placed once. The first time a window floats it
+    gets a spot here (spread left to right in column order); after that niri's
+    memory wins.
+
+Windows that were already floating before the switch (picture-in-picture, the
+gcal-add form, anything floated with Mod+A) are left alone and stay floating
+when the workspace goes back to tiling.
+
+    niri-stack-toggle           toggle the focused workspace
+    niri-stack-toggle --watch   float new windows that open on (or are moved
+                                to) a stacked workspace; run at startup
+"""
+
+import fcntl
+import json
+import os
+import socket
+import sys
+from contextlib import contextmanager
+
+STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-stack.json")
+SOCKET = os.environ.get("NIRI_SOCKET", "")
+
+# Slot for windows that have no recorded place in the strip (opened while the
+# workspace was stacked): they go after everything that does, in id order.
+APPEND = 1_000_000
+
+
+class Niri:
+    def __init__(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(SOCKET)
+        self.file = self.sock.makefile("rw")
+
+    def request(self, req):
+        return self.burst([req])[0]
+
+    def burst(self, reqs):
+        """Send everything first, read replies after: niri gets the whole
+        batch in one go and applies it before the next frame."""
+        for req in reqs:
+            self.file.write(json.dumps(req) + "\n")
+        self.file.flush()
+        replies = [json.loads(self.file.readline()) for _ in reqs]
+        for req, reply in zip(reqs, replies):
+            if "Ok" not in reply:
+                print(f"niri-stack-toggle: {req}: {reply}", file=sys.stderr)
+        return [r.get("Ok") for r in replies]
+
+    def actions(self, actions):
+        if actions:
+            self.burst([{"Action": a} for a in actions])
+
+
+@contextmanager
+def state():
+    """Locked read-modify-write: the toggle and the --watch loop share it."""
+    fd = os.open(STATE, os.O_RDWR | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "r+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            data = json.load(f)
+        except ValueError:
+            data = {}
+        # A different socket means niri restarted: window ids are new.
+        if data.get("socket") != SOCKET:
+            data = {"socket": SOCKET, "workspaces": {}, "placed": []}
+        yield data
+        f.seek(0)
+        f.truncate()
+        json.dump(data, f)
+
+
+def output_size(niri, name):
+    out = niri.request("Outputs")["Outputs"].get(name) or {}
+    logical = out.get("logical") or {}
+    return logical.get("width") or 1920, logical.get("height") or 1080
+
+
+def placement(index, count, width_px, out_w):
+    """First-float geometry, all in percent of the working area (the screen
+    minus the bar), which is how niri reads SetProportion for floating
+    windows. Columns keep their left-to-right order, spread across the
+    screen, each a little lower than the last so every edge stays grabbable."""
+    w = min(70.0, max(35.0, width_px / out_w * 100))
+    h = 72.0
+    if count == 1:
+        x, y = (100 - w) / 2, (100 - h) / 2
+    else:
+        x = 2 + (96 - w) * index / (count - 1)
+        y = 4 + (index % 6) * 3
+    return w, h, x, y
+
+
+def place(wid, geom):
+    w, h, x, y = geom
+    return [
+        {"SetWindowWidth": {"id": wid, "change": {"SetProportion": w}}},
+        {"SetWindowHeight": {"id": wid, "change": {"SetProportion": h}}},
+        {"MoveFloatingWindow": {"id": wid,
+                                "x": {"SetProportion": x},
+                                "y": {"SetProportion": y}}},
+    ]
+
+
+def stack(niri, st, ws, wins, focused):
+    tiled = sorted((w for w in wins if not w["is_floating"]),
+                   key=lambda w: tuple(w["layout"]["pos_in_scrolling_layout"]))
+    out_w, out_h = output_size(niri, ws["output"])
+    # IPC does not say whether a column is tabbed, but its tabs each report
+    # the full column height, so together they overflow the screen; the rows
+    # of a normal column always fit in it.
+    col_heights = {}
+    for w in tiled:
+        col = w["layout"]["pos_in_scrolling_layout"][0]
+        col_heights[col] = col_heights.get(col, 0) + w["layout"]["tile_size"][1]
+    placed = set(st["placed"])
+    record, actions = {}, []
+    for i, w in enumerate(tiled):
+        col, row = w["layout"]["pos_in_scrolling_layout"]
+        tw, th = w["layout"]["tile_size"]
+        record[str(w["id"])] = {"col": col, "row": row,
+                                "width": round(tw), "height": round(th),
+                                "tabbed": col_heights[col] > out_h}
+        actions.append({"MoveWindowToFloating": {"id": w["id"]}})
+        if w["id"] not in placed:
+            actions += place(w["id"], placement(i, len(tiled), tw, out_w))
+            placed.add(w["id"])
+    if focused is not None:
+        actions.append({"FocusWindow": {"id": focused}})  # and raise it
+    niri.actions(actions)
+    st["workspaces"][str(ws["id"])] = record
+    st["placed"] = sorted(placed)
+
+
+def tile(niri, st, ws, wins, focused):
+    record = st["workspaces"].pop(str(ws["id"]))
+    out_w, _ = output_size(niri, ws["output"])
+    # Ours: everything we floated, plus anything tiled meanwhile (Mod+A).
+    # Not ours: windows that were floating before the switch.
+    mine = [w for w in wins if str(w["id"]) in record or not w["is_floating"]]
+
+    def slot(w):
+        r = record.get(str(w["id"]))
+        return (r["col"], r["row"]) if r else (APPEND, w["id"])
+
+    mine.sort(key=slot)
+    actions = [{"MoveWindowToTiling": {"id": w["id"]}}
+               for w in mine if w["is_floating"]]
+    # Group back into the columns they came from; windows without a record
+    # get a column each.
+    columns = []
+    for w in mine:
+        r = record.get(str(w["id"]))
+        if r and columns and columns[-1][0] == r["col"]:
+            columns[-1][1].append((w, r))
+        else:
+            columns.append((r["col"] if r else None, [(w, r)]))
+    # Every window lands as its own column somewhere; walk the columns in
+    # strip order, pin each to its index, and fold later rows back into it.
+    heights = []
+    for index, (_, rows) in enumerate(columns, start=1):
+        head, r = rows[0]
+        actions.append({"FocusWindow": {"id": head["id"]}})
+        actions.append({"MoveColumnToIndex": {"index": index}})
+        # A screen-wide width is a fullscreen window caught mid-switch, not a
+        # column width worth restoring.
+        if r and r["width"] < out_w:
+            actions.append({"SetWindowWidth": {
+                "id": head["id"], "change": {"SetFixed": r["width"]}}})
+        for w, _ in rows[1:]:
+            actions.append({"FocusWindow": {"id": w["id"]}})
+            actions.append({"MoveColumnToIndex": {"index": index + 1}})
+            actions.append({"ConsumeOrExpelWindowLeft": {"id": None}})
+        if r and r.get("tabbed"):
+            actions.append({"SetColumnDisplay": {"display": "Tabbed"}})
+        elif len(rows) > 1:
+            # Pin every row but the last, which takes up the slack.
+            heights += [(w["id"], wr["height"]) for w, wr in rows[:-1] if wr]
+    for wid, h in heights:
+        actions.append({"SetWindowHeight": {"id": wid,
+                                            "change": {"SetFixed": h}}})
+    # The column shuffle above leaves the view wherever the last FocusWindow
+    # dragged it, which can push the first columns off the left edge. Touch
+    # the first column, then the real focus: the view settles from the start
+    # of the strip and only scrolls as far as the focused window needs.
+    if mine:
+        actions.append({"FocusWindow": {"id": mine[0]["id"]}})
+    if focused is not None:
+        actions.append({"FocusWindow": {"id": focused}})
+    niri.actions(actions)
+
+
+def toggle():
+    niri = Niri()
+    ws = next((w for w in niri.request("Workspaces")["Workspaces"]
+               if w["is_focused"]), None)
+    if ws is None:
+        return
+    all_wins = niri.request("Windows")["Windows"]
+    wins = [w for w in all_wins if w["workspace_id"] == ws["id"]]
+    focused = next((w["id"] for w in wins if w["is_focused"]), None)
+    with state() as st:
+        alive = {w["id"] for w in all_wins}
+        st["placed"] = [i for i in st["placed"] if i in alive]
+        if str(ws["id"]) in st["workspaces"]:
+            tile(niri, st, ws, wins, focused)
+        else:
+            stack(niri, st, ws, wins, focused)
+
+
+def watch():
+    """Float windows that arrive on a stacked workspace, the way they would
+    open on a floating desktop. Only new ids and workspace moves count, so a
+    window deliberately tiled with Mod+A on a stacked workspace stays tiled."""
+    events = Niri()
+    events.file.write(json.dumps("EventStream") + "\n")
+    events.file.flush()
+    events.file.readline()  # {"Ok":"Handled"}
+    niri = Niri()
+    where = {}  # window id -> workspace id, as last seen
+    for line in events.file:
+        ev = json.loads(line)
+        if "WindowsChanged" in ev:
+            where = {w["id"]: w["workspace_id"]
+                     for w in ev["WindowsChanged"]["windows"]}
+            continue
+        if "WindowClosed" in ev:
+            where.pop(ev["WindowClosed"]["id"], None)
+            continue
+        if "WindowOpenedOrChanged" not in ev:
+            continue
+        w = ev["WindowOpenedOrChanged"]["window"]
+        ws_id = w["workspace_id"]
+        arrived = where.get(w["id"], object()) != ws_id
+        where[w["id"]] = ws_id
+        if not arrived or ws_id is None or w["is_floating"]:
+            continue
+        with state() as st:
+            record = st["workspaces"].get(str(ws_id))
+            if record is None:
+                continue
+            actions = [{"MoveWindowToFloating": {"id": w["id"]}}]
+            if w["id"] not in st["placed"]:
+                n = len(record)
+                actions += place(w["id"], (55.0, 70.0,
+                                           22.5 + (n % 6) * 1.5,
+                                           15.0 + (n % 6) * 2.5))
+                st["placed"].append(w["id"])
+            niri.actions(actions)
+            record[str(w["id"])] = None
+
+
+if __name__ == "__main__":
+    if not SOCKET:
+        sys.exit("niri-stack-toggle: NIRI_SOCKET is not set")
+    if sys.argv[1:] == ["--watch"]:
+        watch()
+    elif sys.argv[1:]:
+        sys.exit(__doc__)
+    else:
+        toggle()

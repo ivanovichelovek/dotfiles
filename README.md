@@ -68,7 +68,7 @@ Zen is the one that does not come from a package. See
 [Zen Browser](#zen-browser) below.
 
 All helper scripts live in `bin/` and are symlinked into `~/.local/bin`:
-`gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-toggle-gaps`,
+`gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
 `noctalia-telegram-theme` and `wlsunset-restart` (called by
 `lock-and-suspend`). The one with a window and a launcher entry, `bookshelf`,
 goes to `/usr/bin` instead, because a `.desktop` entry is launched with
@@ -866,6 +866,7 @@ owns every shortcut and forwards it over IPC. Bind keys here; run
 | `Ctrl+Alt+Shift+W` | the same, opened on this season or holiday *(new)* |
 | `Ctrl+Alt+A` | wallpaper rotation: follow the calendar, or stop *(new)* |
 | `Mod+Shift+F` | focus mode — no gaps, corners, dim or bar (`bin/niri-toggle-gaps`) |
+| `Mod+Shift+A` | workspace: tiling ⇄ stacking, all windows float and come back in one animation (`bin/niri-stack-toggle`) *(new)* |
 | `Mod+O` | pin the focused window at full opacity *(new)* |
 | `Mod+Escape` | re-enable binds an app has inhibited |
 

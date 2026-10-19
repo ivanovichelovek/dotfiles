@@ -41,6 +41,11 @@ spawn-at-startup "bash" "-c" "wl-paste --type image --watch cliphist store &"
 // turn the rotation off; the setting is read by both callers.
 spawn-at-startup "/usr/bin/random-wallpaper" "--auto"
 
+// Stacking mode (Mod+Shift+A): float windows that open on, or are moved to,
+// a workspace switched to stacking. Without it the toggle still works, new
+// windows just open tiled there.
+spawn-at-startup "/home/ivanc/.local/bin/niri-stack-toggle" "--watch"
+
 // Polkit authentication agent — needed for GUI sudo prompts (software install,
 // disk mount, etc.).
 //
