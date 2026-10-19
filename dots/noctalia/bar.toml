@@ -1,0 +1,11 @@
+# Left lane of the top bar: noctalia's defaults (launcher, wallpaper,
+# workspaces) plus the focused program — for a terminal, the program running in
+# it (claude, nvim, sort.py…). That widget is the niri-config plugin
+# dots/noctalia/plugins/focused-app, fed by ~/.local/bin/focused-app-watch.
+# Kept here rather than in ~/.local/state/noctalia/settings.toml because
+# noctalia rewrites that file.
+[bar.default]
+start = [ "launcher", "wallpaper", "workspaces", "focused_app" ]
+
+[widget.focused_app]
+type = "ivanovichelovek/focused-app:widget"

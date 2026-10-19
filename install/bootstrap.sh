@@ -1264,6 +1264,10 @@ EOF
         as_user ln -sfn "$REPO_ROOT/dots/noctalia/launcher.toml" \
                         "$USER_HOME/.config/noctalia/launcher.toml"
         info "$USER_HOME/.config/noctalia/launcher.toml -> $REPO_ROOT/dots/noctalia/launcher.toml"
+        # Same override directory: the bar's left lane gains the focused window.
+        as_user ln -sfn "$REPO_ROOT/dots/noctalia/bar.toml" \
+                        "$USER_HOME/.config/noctalia/bar.toml"
+        info "$USER_HOME/.config/noctalia/bar.toml -> $REPO_ROOT/dots/noctalia/bar.toml"
 
         # The providers behind those rows are plugins, and the plugin list lives
         # in the settings file seeded above — so it is there only on a fresh

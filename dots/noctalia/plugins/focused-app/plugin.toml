@@ -1,0 +1,20 @@
+# Bar widget: the focused window's program. Unlike the built-in active_window
+# (icon + window title), the label is what is actually running — the app's
+# desktop-entry Name for GUI windows, and for a terminal the program inside it
+# (claude, nvim, sort.py…). The detection lives in ~/.local/bin/focused-app-watch
+# (a user service listening to niri's event stream); this widget only renders the
+# JSON it keeps in $XDG_RUNTIME_DIR/focused-app.json.
+id           = "ivanovichelovek/focused-app"
+name         = "Focused App"
+version      = "1.0.0"
+plugin_api   = 3
+author       = "ivanovichelovek"
+license      = "MIT"
+icon         = "app-window"
+description  = "Shows the focused program (or the program running in a focused terminal) on the bar."
+tags         = ["bar", "niri"]
+dependencies = ["niri"]
+
+[[widget]]
+id    = "widget"
+entry = "widget.luau"
