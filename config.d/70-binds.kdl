@@ -79,7 +79,8 @@ binds {
 
     // No noctalia counterpart — iNiR-specific:
     //   Super+G      crosshair overlay toggle
-    //   Mod+Shift+W  cycle iNiR panel families ("ii" / "waffle")
+    //   Mod+Shift+W  cycle iNiR panel families ("ii" / "waffle") — key now
+    //                reused for column tabs, see 90-user-extra.kdl
 
     // ═══════════════════════════════════════════════════════════════════════
     // App launchers

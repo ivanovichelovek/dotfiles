@@ -101,6 +101,12 @@ binds {
     // Mod+Ctrl+D drove ~/.local/share/todoist-remind, which is not carried
     // over. Those three keys are free.
 
+    // Column as tabs: windows stacked in the focused column become tabs
+    // (one fills the column, the rest wait behind it). Used for Zed + Zen —
+    // Zed's `space o o` docks the browser window into Zed's column; this key
+    // flips between tabs and the normal stacked split.
+    Mod+Shift+W repeat=false hotkey-overlay-title="Column: tabs on/off" { toggle-column-tabbed-display; }
+
     // Focus mode: remove gaps, corner radius and hide the shell bar.
     Mod+Shift+F repeat=false hotkey-overlay-title="Focus mode" { spawn "/home/ivanc/.local/bin/niri-toggle-gaps"; }
 
