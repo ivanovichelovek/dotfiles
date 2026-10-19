@@ -879,7 +879,6 @@ Noctalia не может перехватывать глобальные кла�
 | `Mod+Alt+L` | блокировка |
 | `Mod+Alt+Shift+L` | блокировка, затем сон (`bin/lock-and-suspend`) |
 | `Mod+Slash` | шпаргалка по хоткеям niri *(была своя у iNiR)* |
-| `Alt+Tab` | переключатель окон |
 | `Ctrl+Alt+W` | просмотрщик случайных обоев *(новое)* |
 | `Ctrl+Alt+Shift+W` | он же, открытый на текущем времени года или празднике *(новое)* |
 | `Ctrl+Alt+A` | автосмена обоев: следовать календарю или остановиться *(новое)* |
@@ -952,7 +951,6 @@ tail -f ~/.cache/noctalia/noctalia.log           # ошибки Luau во вре
 
 Оставлено закомментированным на месте в `70-binds.kdl`:
 
-- `Alt+Shift+Tab` — у `window-switcher` нет обратного направления
 - `Mod+Shift+X` — OCR области (см. AUR `noctalia-plugin-screenshot-ocr`)
 - `Mod+Shift+A` — поиск области через Google Lens
 - `Mod+Shift+R` — запись экрана со звуком (при желании привяжите `wf-recorder`)

@@ -861,7 +861,6 @@ owns every shortcut and forwards it over IPC. Bind keys here; run
 | `Mod+Alt+L` | lock |
 | `Mod+Alt+Shift+L` | lock, then suspend (`bin/lock-and-suspend`) |
 | `Mod+Slash` | niri hotkey cheatsheet *(was iNiR's own)* |
-| `Alt+Tab` | window switcher |
 | `Ctrl+Alt+W` | random wallpaper previewer *(new)* |
 | `Ctrl+Alt+Shift+W` | the same, opened on this season or holiday *(new)* |
 | `Ctrl+Alt+A` | wallpaper rotation: follow the calendar, or stop *(new)* |
@@ -931,7 +930,6 @@ tail -f ~/.cache/noctalia/noctalia.log           # Luau errors at runtime
 
 Left commented in place in `70-binds.kdl`:
 
-- `Alt+Shift+Tab` — `window-switcher` has no reverse direction
 - `Mod+Shift+X` — region OCR (see AUR `noctalia-plugin-screenshot-ocr`)
 - `Mod+Shift+A` — region Google Lens search
 - `Mod+Shift+R` — screen recording with sound (bind `wf-recorder` if wanted)

@@ -38,13 +38,6 @@ binds {
     // Noctalia shell — panels & tools
     // ═══════════════════════════════════════════════════════════════════════
 
-    // Window switcher overlay.
-    // Noctalia's `window-switcher` takes only [close] — there is no "previous"
-    // direction, so Alt+Shift+Tab has no equivalent. Niri's own focus binds
-    // (Mod+H/J/K/L, Mod+arrows) cover reverse navigation.
-    Alt+Tab hotkey-overlay-title="Window Switcher" { spawn "noctalia" "msg" "window-switcher"; }
-    // Alt+Shift+Tab — no counterpart in noctalia msg.
-
     // App launcher.
     Mod+Space repeat=false hotkey-overlay-title="App Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
 
