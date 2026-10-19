@@ -931,10 +931,10 @@ tail -f ~/.cache/noctalia/noctalia.log           # Luau errors at runtime
 Left commented in place in `70-binds.kdl`:
 
 - `Mod+Shift+X` — region OCR (see AUR `noctalia-plugin-screenshot-ocr`)
-- `Mod+Shift+A` — region Google Lens search
+- `Mod+Shift+A` — region Google Lens search (the key is now stacking mode)
 - `Mod+Shift+R` — screen recording with sound (bind `wf-recorder` if wanted)
 - `Super+G` — crosshair overlay
-- `Mod+Shift+W` — iNiR panel-family cycle
+- `Mod+Shift+W` — iNiR panel-family cycle (the key now toggles column tabs)
 
 `Mod+Q` now uses niri's native `close-window`; iNiR wrapped it in a confirmation
 dialog for unsaved work, which Noctalia does not have.

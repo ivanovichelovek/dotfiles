@@ -64,7 +64,8 @@ binds {
     // No noctalia counterpart — these were iNiR region-tool modes:
     //   Mod+Shift+X  OCR on a selected region
     //                (see AUR: noctalia-plugin-screenshot-ocr)
-    //   Mod+Shift+A  Google Lens search on a selected region
+    //   Mod+Shift+A  Google Lens search on a selected region — key now
+    //                reused for stacking mode, see 90-user-extra.kdl
     //   Mod+Shift+R  screen recording with sound
     //                (bind wf-recorder or a script here if you want it back)
 
