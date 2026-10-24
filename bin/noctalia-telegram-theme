@@ -6,8 +6,10 @@
 # settings.toml), so it runs on every wallpaper / theme change. Also usable by
 # hand:
 #
-#   noctalia-telegram-theme            # rebuild the theme file
+#   noctalia-telegram-theme            # rebuild the theme files
 #   noctalia-telegram-theme --restart  # rebuild and restart Telegram
+#   noctalia-telegram-theme --phone    # rebuild and copy the Android theme
+#                                      # to a phone connected with adb
 #
 # Telegram cannot be told to reload a theme from the outside: it re-reads the
 # theme file only at startup, and the file has to be opened from inside
@@ -18,13 +20,16 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 # ~/.config/noctalia/telegram is a symlink into the niri-config repo; nothing
 # generated is written there.
 template="${NOCTALIA_TG_TEMPLATE:-$config_home/noctalia/telegram/colors.tdesktop-theme}"
+android_template="${NOCTALIA_TG_ANDROID_TEMPLATE:-$config_home/noctalia/telegram/colors.attheme}"
 out_file="$config_home/telegram-desktop/themes/noctalia.tdesktop-theme"
 flat_file="$config_home/telegram-desktop/themes/noctalia-flat.tdesktop-theme"
+android_file="$config_home/telegram-desktop/themes/noctalia.attheme"
 restart=0
+phone=0
 
 usage() {
     cat <<EOF
-Usage: noctalia-telegram-theme [--restart] [--help]
+Usage: noctalia-telegram-theme [--restart] [--phone] [--help]
 
 Renders $template with the current
 Noctalia palette, packs it together with the current wallpaper and writes
@@ -33,9 +38,13 @@ two themes:
   $out_file
   $flat_file
       the same theme without the thin separators between the panels
+  $android_file
+      the same palette and background for Telegram on Android
 
   --restart   restart Telegram afterwards so the new colors take effect
               (Telegram only re-reads the theme file on startup)
+  --phone     copy the Android theme to the Download folder of a phone
+              connected with adb; open it there with Telegram
 
 One-time setup inside Telegram:
   Settings -> Chat Settings -> Themes -> three dots -> Open theme file,
@@ -46,6 +55,7 @@ EOF
 for arg in "$@"; do
     case "$arg" in
         --restart) restart=1 ;;
+        --phone) phone=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -54,7 +64,9 @@ done
 # A wallpaper change can fire several hooks within milliseconds; the runs would
 # fight over the same scratch files. Any of them produces identical output, so
 # the first one wins and the rest bail out.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/noctalia-telegram-theme.lock"
+# (Not the old noctalia-telegram-theme.lock: a Telegram started by --restart
+# before the fix below inherited it and holds it until it quits.)
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/noctalia-telegram-theme.build.lock"
 flock -n 9 || exit 0
 
 [ -f "$template" ] || { echo "missing palette template $template" >&2; exit 1; }
@@ -65,14 +77,27 @@ wallpaper="$(noctalia msg wallpaper-get 2>/dev/null | tail -n1)"
     exit 1
 }
 
-# Which variant of the palette to use. "light" gives panels that actually carry
-# the wallpaper's tint; the dark variant of Material You is almost neutral grey.
-# Override with NOCTALIA_TG_MODE=dark or =auto (follow the shell's theme mode).
-mode="${NOCTALIA_TG_MODE:-light}"
+# Which variant of the palette to use. By default the wallpaper decides: a
+# light picture gets the light theme, a dark one the dark theme — its mean
+# brightness against NOCTALIA_TG_THRESHOLD (0..1). The wallpapers here sit at
+# 0.34-0.50 or 0.66-0.71, so 0.58 falls in the gap between them. The dark
+# variant is built on surface_container: a grey carrying the wallpaper's tint,
+# not black. NOCTALIA_TG_MODE=dark or =light fixes it; =auto follows the shell.
+mode="${NOCTALIA_TG_MODE:-wallpaper}"
 if [ "$mode" = "auto" ]; then
     mode="$(noctalia msg theme-mode-get 2>/dev/null | tail -n1)"
+elif [ "$mode" = "wallpaper" ]; then
+    brightness="$(magick "$wallpaper" -colorspace Gray -resize '64x64!' \
+        -format '%[fx:mean]' info: 2>/dev/null || echo 0)"
+    if awk -v b="$brightness" -v t="${NOCTALIA_TG_THRESHOLD:-0.58}" \
+            'BEGIN { exit !(b > t) }'; then
+        mode="light"
+    else
+        mode="dark"
+    fi
+    echo "wallpaper brightness $brightness: $mode theme"
 fi
-[ "$mode" = "dark" ] || mode="light"
+[ "$mode" = "light" ] || mode="dark"
 
 # "<source> <name>", e.g. "wallpaper m3-tonal-spot"
 read -r scheme_source scheme_name <<<"$(noctalia msg color-scheme-get 2>/dev/null | tail -n1)"
@@ -90,9 +115,42 @@ cat >"$tmp_dir/template.toml" <<EOF
 input_path = "$template"
 output_path = "$tmp_dir/colors.tdesktop-theme"
 EOF
+if [ -f "$android_template" ]; then
+    cat >>"$tmp_dir/template.toml" <<EOF
+
+[templates.telegram_android]
+input_path = "$android_template"
+output_path = "$tmp_dir/colors.attheme"
+EOF
+fi
 
 noctalia theme "$wallpaper" --scheme "$scheme_name" --default-mode "$mode" \
     -c "$tmp_dir/template.toml" >/dev/null
+
+# Material You's dark primary is a pale pastel, a hair off the text colour:
+# links, unread counters and checked switches would barely stand out. In the
+# dark theme it is made vivid — same hue, saturated, a little darker — in
+# every rendered file.
+if [ "$mode" = "dark" ]; then
+    printf '[templates.p]\ninput_path = "%s"\noutput_path = "%s"\n' \
+        "$tmp_dir/primary.in" "$tmp_dir/primary.out" >"$tmp_dir/primary.toml"
+    printf '{{colors.primary.default.hex_stripped}}' >"$tmp_dir/primary.in"
+    noctalia theme "$wallpaper" --scheme "$scheme_name" --default-mode dark \
+        -c "$tmp_dir/primary.toml" >/dev/null
+    python3 - "$tmp_dir" "$(cat "$tmp_dir/primary.out")" <<'PY'
+import colorsys, os, re, sys
+src, pale = sys.argv[1], sys.argv[2].strip().lower()
+r, g, b = (int(pale[i:i + 2], 16) / 255 for i in (0, 2, 4))
+h, l, s = colorsys.rgb_to_hls(r, g, b)
+vivid = "".join(f"{round(c * 255):02x}" for c in colorsys.hls_to_rgb(h, 0.72, max(s, 0.75)))
+for name in ("colors.tdesktop-theme", "colors.attheme"):
+    path = os.path.join(src, name)
+    if os.path.exists(path):
+        text = open(path).read()
+        open(path, "w").write(re.sub(pale, vivid, text, flags=re.I))
+print(f"accent #{pale} -> #{vivid}")
+PY
+fi
 
 # Telegram wants a reasonably sized JPEG for the chat background.
 magick "$wallpaper" -auto-orient -resize '1920x1920>' \
@@ -121,12 +179,41 @@ sed -i -E 's/^(shadowFg|titleShadow): .*/\1: #00000000;/' \
     "$tmp_dir/colors.tdesktop-theme"
 pack "$flat_file"
 
+# Telegram for Android: the palette as key=#AARRGGBB lines, then the
+# background between WPS and WPE.
+if [ -f "$tmp_dir/colors.attheme" ]; then
+    python3 - "$tmp_dir" "$android_file" <<'PY'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+with open(os.path.join(src, "colors.attheme"), "rb") as fh:
+    palette = fh.read().rstrip(b"\n") + b"\n"
+with open(os.path.join(src, "background.jpg"), "rb") as fh:
+    background = fh.read()
+tmp = dst + ".part"
+with open(tmp, "wb") as fh:
+    fh.write(palette + b"\nWPS\n" + background + b"\nWPE\n")
+os.replace(tmp, dst)
+PY
+    echo "wrote $android_file"
+fi
+
+if [ "$phone" = 1 ]; then
+    if adb get-state >/dev/null 2>&1; then
+        adb push "$android_file" /sdcard/Download/noctalia.attheme >/dev/null
+        echo "copied to the phone: Download/noctalia.attheme"
+    else
+        echo "no phone connected with adb" >&2
+    fi
+fi
+
 if [ "$restart" = 1 ] && pgrep -x Telegram >/dev/null; then
     pkill -x Telegram || true
     for _ in $(seq 20); do
         pgrep -x Telegram >/dev/null || break
         sleep 0.25
     done
-    setsid Telegram >/dev/null 2>&1 &
+    # 9>&-: Telegram must not inherit the lock. Holding it for as long as it
+    # runs, it made every later rebuild bail out at the flock above.
+    setsid Telegram 9>&- >/dev/null 2>&1 &
     echo "restarted Telegram"
 fi

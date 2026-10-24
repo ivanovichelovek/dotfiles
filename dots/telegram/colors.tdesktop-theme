@@ -135,7 +135,7 @@ dialogsVerifiedIconFg: {{colors.on_primary.default.hex}};
 dialogsSendingIconFg: {{colors.on_surface_variant.default.hex}};
 dialogsSentIconFg: {{colors.primary.default.hex}};
 dialogsUnreadBg: {{colors.primary.default.hex}};
-dialogsUnreadBgMuted: {{colors.surface_container_highest.default.hex}};
+dialogsUnreadBgMuted: {{colors.on_surface_variant.default.hex}};
 dialogsUnreadFg: {{colors.on_primary.default.hex}};
 
 dialogsBgOver: {{colors.surface_container_high.default.hex}};
@@ -150,7 +150,7 @@ dialogsVerifiedIconFgOver: {{colors.on_primary.default.hex}};
 dialogsSendingIconFgOver: {{colors.on_surface_variant.default.hex}};
 dialogsSentIconFgOver: {{colors.primary.default.hex}};
 dialogsUnreadBgOver: {{colors.primary.default.hex}};
-dialogsUnreadBgMutedOver: {{colors.surface_container_highest.default.hex}};
+dialogsUnreadBgMutedOver: {{colors.on_surface_variant.default.hex}};
 dialogsUnreadFgOver: {{colors.on_primary.default.hex}};
 
 dialogsBgActive: {{colors.primary.default.hex}};
