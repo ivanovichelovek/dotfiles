@@ -18,7 +18,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-MODULES=(system aur noctalia music ayugram zen shell wallpapers neovim
+MODULES=(system fonts aur noctalia music ayugram zen shell wallpapers neovim
          niri fish tools terminal apps greeter mouse services)
 ONLY=
 PLAN=0
@@ -30,6 +30,7 @@ for name in "${MODULES[@]}"; do
     case $name in
         niri|fish|tools|terminal|apps) if (( SKIP_LINK )); then continue; fi ;;
         greeter) if (( SKIP_GREETER )) || [[ $GREETER == none ]]; then continue; fi ;;
+        fonts) if [[ -z $ONLY ]]; then continue; fi ;; # included in system
         aur) if (( SKIP_AUR )); then continue; fi ;;
         # Full installs already include noctalia-git in the AUR group.
         noctalia) if (( SKIP_AUR )) || [[ -z $ONLY ]]; then continue; fi ;;

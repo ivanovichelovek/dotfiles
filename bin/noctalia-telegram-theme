@@ -35,7 +35,7 @@ Usage: noctalia-telegram-theme [--restart] [--phone] [--help]
 
 Renders $template with the current
 Noctalia palette, packs it together with the current wallpaper and writes
-two themes:
+these themes:
 
   $out_file
   $flat_file
@@ -43,6 +43,8 @@ two themes:
   $glass_file
       the flat theme with a frosted-glass chat background: the wallpaper
       blurred and tinted with the window colour
+  $clear_file
+      real desktop transparency for AyuGram Glass
   $android_file
       the same palette and background for Telegram on Android
 
@@ -53,7 +55,8 @@ two themes:
 
 One-time setup inside Telegram:
   Settings -> Chat Settings -> Themes -> three dots -> Open theme file,
-  then pick $out_file
+  For AyuGram Glass, pick $clear_file and confirm.
+  For opaque Telegram Desktop, pick $out_file
 EOF
 }
 
@@ -197,7 +200,7 @@ magick "$wallpaper" -auto-orient -resize '1920x1920>' -blur 0x28 \
     -quality 85 -strip "$tmp_dir/glass/background.jpg"
 tmp_dir="$tmp_dir/glass" pack "$glass_file"
 
-# Clear: glass for AyuGram built with ~/GitHub/ayugram-glass. Telegram fills
+# Clear: glass for AyuGram built with pkgs/ayugram-glass. Telegram fills
 # every nested panel with its own background, so translucent panels stack
 # into darker bands; with that build, a theme whose windowBg is fully
 # transparent gets no panel fills at all, and the window tints itself once

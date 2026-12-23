@@ -81,10 +81,6 @@ pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
-noto-fonts
-noto-fonts-emoji
-noto-fonts-cjk
-ttf-jetbrains-mono-nerd
 git
 curl
 wget

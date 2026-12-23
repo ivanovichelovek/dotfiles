@@ -4,9 +4,12 @@ load_packages() {
     local -n result=$2
     local -A enabled=()
     local -a order=()
-    case $group in arch|aur|multilib|neovim|nvidia|regreet|tuigreet|noctalia-greeter) ;; *) echo "Invalid package group: $group" >&2; return 2 ;; esac
+    case $group in arch|fonts|aur|multilib|neovim|nvidia|regreet|tuigreet|noctalia-greeter) ;; *) echo "Invalid package group: $group" >&2; return 2 ;; esac
     local base="$SCRIPT_DIR/packages/$group"
     local -a files=("$base.list")
+    # Keep the complete Arch transaction together and apply local exclusions last.
+    if [[ $group == arch ]]; then files+=("$SCRIPT_DIR/packages/fonts.list"); fi
+    if [[ $group == arch || $group == fonts ]]; then files+=("$SCRIPT_DIR/packages/fonts.local"); fi
     case $group in arch|aur|multilib) files+=("$base.local") ;; esac
     for file in "${files[@]}"; do
         if [[ $file == *.local && ! -e $file ]]; then continue; fi

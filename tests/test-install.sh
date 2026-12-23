@@ -39,6 +39,12 @@ if ./dotfiles plan --skip-link --skip-greeter --skip-aur | grep -Ex 'apps|fish|n
     done
 )
 source install/lib/packages.sh
+./dotfiles packages arch >"$scratch/default-arch"
+./dotfiles packages fonts >"$scratch/fonts"
+grep -qx ttf-jetbrains-mono-nerd "$scratch/fonts"
+while read -r font; do
+    [[ $font == "# "* ]] || grep -qxF "$font" "$scratch/default-arch"
+done <"$scratch/fonts"
 steam_vulkan gpu_packages none
 [[ ${gpu_packages[*]} == 'vulkan-swrast lib32-vulkan-swrast' ]]
 steam_vulkan gpu_packages intel nvidia
