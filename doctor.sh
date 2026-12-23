@@ -28,6 +28,12 @@ for path in "$HOME/.local/bin/vimeworld-launcher" /usr/bin/bookshelf; do
     if [[ -L $path && ! -e $path ]]; then problem "Битая ссылка $path"; fi
 done
 [[ $mode == --links ]] && exit "$failed"
+if [[ -x /opt/happ/bin/Happ ]] || pacman -Q happ-desktop-bin >/dev/null 2>&1; then
+    if [[ $mode == --repair && -x /opt/happ/bin/Happ ]] && ! check_happ_launchers 2>/dev/null; then
+        ./install/happ.sh || problem 'Не удалось восстановить ярлыки Happ'
+    fi
+    check_happ || problem 'Проверьте установку Happ'
+fi
 args=()
 [[ $mode == --repair ]] && args+=(--repair)
 ./install/plugin-source.py "${args[@]}" || problem 'Проверьте источник Noctalia'

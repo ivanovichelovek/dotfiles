@@ -23,6 +23,20 @@ done
     [[ $desktop -ef share/applications/Happ.desktop ]]
     grep -Fxq 'Exec=/usr/bin/env QT_QPA_FONTDIR=/usr/share/fonts/noto /opt/happ/bin/Happ %f' "$desktop"
     if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop"; fi
+    source install/lib/checks.sh
+    check_happ_launchers
+    mkdir -p "$XDG_CONFIG_HOME/Happ"
+    echo untouched > "$XDG_CONFIG_HOME/Happ/subs.db"
+    unlink "$desktop"
+    if check_happ_launchers 2>/dev/null; then exit 1; fi
+    [[ ! -e $desktop ]]
+    ./install/happ.sh
+    check_happ_launchers
+    ln -sfn "$HOME/missing" "$HOME/.local/bin/happ"
+    if check_happ_launchers 2>/dev/null; then exit 1; fi
+    ./install/happ.sh
+    check_happ_launchers
+    [[ $(cat "$XDG_CONFIG_HOME/Happ/subs.db") == untouched ]]
     sed 's|/opt/happ/bin/Happ|"$HOME/mock-happ"|' "$HOME/.local/bin/happ" > "$HOME/test-happ"
     printf '%s\n' '#!/bin/sh' 'test "$QT_QPA_FONTDIR" = /usr/share/fonts/noto && test "$#" = 1 && test "$1" = "test file"' > "$HOME/mock-happ"
     chmod +x "$HOME/mock-happ"
