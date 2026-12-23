@@ -13,6 +13,8 @@ Arch через pacman. При ошибке этого шага скрипт о�
 | niri | При ошибке запуска niri-git пересобрать его через yay, проверить конфиг |
 | noctalia | Собрать [Noctalia](https://github.com/noctalia-dev/noctalia) из main. При первом переходе подтвердите замену noctalia-git пакетом noctalia-github. Флаг --check показывает ревизию |
 | ayugram | Обновить [AyuGram Glass](../pkgs/ayugram-glass/). Флаг --check проверяет патчи |
+| ayugram --check-libs | Найти отсутствующие библиотеки, ошибки символов и несовпадения SONAME |
+| ayugram --repair | Пересобрать установленную версию при несовместимости библиотек. Встроено в system, aur и all |
 | music | Обновить Yandex Music из [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) с проверкой SHA-256 релиза |
 | zen | Обновить /opt/zen с помощью install/zen-install.sh. Перед этим закройте Zen |
 | wallpaper | Обновить [RandomWallpaper](https://github.com/ivanovichelovek/RandomWallpaper) из GitHub Releases с проверкой SHA256SUMS или через uv для установки через uv |

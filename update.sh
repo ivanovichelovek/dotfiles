@@ -31,10 +31,17 @@ update_one() {
 }
 if [[ $target == -h || $target == --help ]]; then
     echo "Usage: ./update.sh [--dry-run] [all|system|aur|niri|noctalia|ayugram|music|zen|wallpaper|flatpak|config]"
+    echo "AyuGram: ./update.sh ayugram [--check-libs|--repair|--check|--cached-check]"
     exit 0
 fi
-if (( $# )) && [[ "$target $*" != 'ayugram --check' && "$target $*" != 'ayugram --cached-check' && "$target $*" != 'noctalia --check' && "$target $*" != 'music --check' ]]; then exit 2; fi
-if [[ $target != all ]]; then update_one "$target" "$@"; exit; fi
+if (( $# )) && [[ "$target $*" != 'ayugram --check-libs' && "$target $*" != 'ayugram --repair' && "$target $*" != 'ayugram --check' && "$target $*" != 'ayugram --cached-check' && "$target $*" != 'noctalia --check' && "$target $*" != 'music --check' ]]; then exit 2; fi
+if [[ $target != all ]]; then
+    update_one "$target" "$@"
+    if [[ $target == system || $target == aur ]] && installed ayugram-desktop-glass; then
+        update_one ayugram --repair
+    fi
+    exit 0
+fi
 update_one system
 steps=()
 if command -v yay >/dev/null; then steps+=(aur); elif pacman -Qm | grep . >/dev/null; then echo 'AUR: требуется yay' >&2; fi
