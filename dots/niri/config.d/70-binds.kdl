@@ -86,19 +86,11 @@ binds {
     // ═══════════════════════════════════════════════════════════════════════
     // App launchers
     // ═══════════════════════════════════════════════════════════════════════
-    // Previously routed through `inir terminal` / `inir browser`, which read
-    // apps.terminal ("kitty -1") and apps.browser ("zen-browser") from iNiR's
-    // config.json. Noctalia has no such indirection — spawn them directly.
-
-    Mod+T hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty" "-1"; }
-    Mod+Return hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty" "-1"; }
-    Super+E hotkey-overlay-title="Open the File Manager: Dolphin" { spawn "dolphin"; }
-    Super+W hotkey-overlay-title="Open the Browser: Zen" { spawn "zen-browser"; }
-    // X, as in M-x — Emacs itself has evil's whole vim layer bound the usual
-    // way, this is just the launcher key. GUI build, not a terminal spawn:
-    // pdf-tools needs a real frame to rasterise PDF pages into (see
-    // dots/emacs/lisp/init-pdf.el).
-    Super+X hotkey-overlay-title="Open Emacs" { spawn "emacs"; }
+    Mod+T hotkey-overlay-title="Open Ghostty" { spawn "ghostty"; }
+    Mod+Return hotkey-overlay-title="Open Ghostty" { spawn "ghostty"; }
+    Super+E hotkey-overlay-title="Open Yazi" { spawn "ghostty" "--gtk-single-instance=false" "--class=local.terminal.yazi" "-e" "yazi"; }
+    Super+W hotkey-overlay-title="Open Zen" { spawn "zen-browser"; }
+    Super+X hotkey-overlay-title="Open Zed" { spawn "zeditor"; }
 
     // ═══════════════════════════════════════════════════════════════════════
     // Window management

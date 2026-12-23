@@ -23,9 +23,9 @@ workspace "mail"
 //
 // Per-app workspace assignment
 
-// terminal (kitty)
+// Terminal workspace
 window-rule {
-    match app-id="kitty"
+    match app-id="com.mitchellh.ghostty"
     open-on-workspace "term"
 }
 
@@ -33,13 +33,6 @@ window-rule {
 // since the AUR build and the manual /opt install differ.
 window-rule {
     match app-id=r#"^zen(-browser)?$"#
-    open-on-workspace "web"
-    open-maximized true
-}
-
-// second browser (google chrome)
-window-rule {
-    match app-id=r#"^google-chrome$"#
     open-on-workspace "web"
     open-maximized true
 }
@@ -61,6 +54,7 @@ window-rule {
 
 // music (yandex)
 window-rule {
+    match app-id="yamusic-rs"
     match app-id="YandexMusic"
     open-on-workspace "music"
     open-maximized true

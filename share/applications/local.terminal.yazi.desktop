@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Yazi
+Icon=yazi
+TryExec=yazi
+Exec=ghostty --gtk-single-instance=false --class=local.terminal.yazi -e yazi %F
+Terminal=false
+Categories=System;FileManager;
+MimeType=inode/directory;

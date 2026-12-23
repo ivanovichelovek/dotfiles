@@ -7,6 +7,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 environment {
+    TERMINAL "ghostty"
+    EDITOR "zeditor --wait"
+    VISUAL "zeditor --wait"
     // Tell apps which compositor is running (used by xdg-desktop-portal, etc.).
     XDG_CURRENT_DESKTOP "niri"
 
@@ -16,18 +19,11 @@ environment {
     // Let Electron apps (Chrome, VS Code, Discord) pick Wayland automatically.
     ELECTRON_OZONE_PLATFORM_HINT "auto"
 
-    // Qt theming, back now that Dolphin is the file manager and the packages
-    // behind these are installed again (plasma-integration, darkly-bin — see
-    // install/bootstrap.sh). Without them a Qt app ignores both and falls back
-    // to its own default styling, so the pair is only as good as the packages.
-    //
-    // "kde" rather than "qt6ct": it is what iNiR settled on, and it lets Dolphin
-    // read the colour scheme noctalia generates. It also needs kde-cli-tools —
-    // without that, Dolphin's "Open With" dialog does not open at all.
+    // Match the Noctalia palette in KDE applications.
     QT_QPA_PLATFORMTHEME "kde"
     QT_STYLE_OVERRIDE "Darkly"
 
-    // Required by Dolphin, not optional. kbuildsycoca6 builds its application
+    // KDE application lookup. kbuildsycoca6 builds its application
     // index by walking $XDG_MENU_PREFIX+applications.menu, and Arch's
     // plasma-workspace only ships /etc/xdg/menus/plasma-applications.menu —
     // there is no plain applications.menu. Unset, kbuildsycoca6 finds no menu,

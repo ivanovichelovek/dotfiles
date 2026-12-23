@@ -1,0 +1,25 @@
+pkgname=yamusic-rs-bin
+pkgver=1.2.2
+pkgrel=1
+pkgdesc='Yandex Music client by SpolzerMod'
+arch=(x86_64 aarch64)
+url=https://github.com/SpolzerMod/yamusic-rs
+license=(GPL-3.0-only)
+depends=(alsa-lib fontconfig freetype2 glibc hicolor-icon-theme libgcc libstdc++
+         libx11 libxcursor libxi libxkbcommon libxkbcommon-x11 libxrandr wayland xdg-utils)
+options=(!debug !strip)
+provides=(yamusic-rs)
+conflicts=(yamusic-rs)
+source_x86_64=("$url/releases/download/v$pkgver/yamusic-rs_$pkgver-1_amd64.deb")
+source_aarch64=("$url/releases/download/v$pkgver/yamusic-rs_$pkgver-1_arm64.deb")
+sha256sums_x86_64=(bc2e7813694a6fa675f436bc1c5829c9f3f3755d8ec44a3fc55c60732ed3a704)
+sha256sums_aarch64=(9bb3854003ac5f2a61c5c7c59da67546ab9f068fa7e35203e98e06c937e26dbb)
+
+package() {
+    bsdtar --no-same-owner -xf data.tar.* -C "$pkgdir"
+    local desktop="$pkgdir/usr/share/applications/yamusic-rs.desktop"
+    sed -i -e '/^Name\[/d' -e 's/^Name=.*/Name=Yandex Music/' "$desktop"
+    grep -qx 'Name=Yandex Music' "$desktop"
+    test -x "$pkgdir/usr/bin/yamusic-rs"
+    install -Dm644 "$pkgdir/usr/share/doc/yamusic-rs/copyright" "$pkgdir/usr/share/licenses/$pkgname/copyright"
+}

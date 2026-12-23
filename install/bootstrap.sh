@@ -3,7 +3,7 @@
 # Provision a clean Arch install with niri + noctalia and this config.
 #
 # Assumes the base system is already there:
-#   base base-devel linux linux-firmware linux-headers micro vim grub
+#   base base-devel linux linux-firmware linux-headers vim grub
 #   efibootmgr networkmanager
 #
 # Run it with sudo, from your normal user account:
@@ -17,6 +17,7 @@
 set -euo pipefail
 
 # ─── options ────────────────────────────────────────────────────────────────
+WITH_NVIM=0
 SKIP_AUR=0
 SKIP_GREETER=0
 SKIP_LINK=0
@@ -49,7 +50,8 @@ Options:
   -y, --yes          don't ask anything, run every step (for unattended runs)
                      the NVIDIA driver is the one exception: it always asks,
                      and is skipped with a TODO when there is no tty
-  --skip-aur         skip AUR (no yay, no chrome/yandex-music/…)
+  --with-nvim        opt in to Neovim and LVim (off even with --yes)
+  --skip-aur         skip yay, Darkly and Happ
   --skip-greeter     don't install or enable a display manager
   --skip-link        install packages only, don't touch ~/.config
   --skip-wallpapers  don't fetch the wallpaper set
@@ -67,6 +69,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --with-nvim)    WITH_NVIM=1; shift ;;
         --skip-aur)     SKIP_AUR=1; shift ;;
         --skip-greeter) SKIP_GREETER=1; shift ;;
         --skip-link)    SKIP_LINK=1; shift ;;
@@ -190,9 +193,7 @@ step_ask() {
     esac
 }
 
-# Point ~/.config/<name> (or DST, if given — emacs wants ~/.emacs.d, not
-# ~/.config/emacs) at dots/<name>. An existing real directory is moved
-# aside rather than deleted — this script must never lose someone's config.
+# Back up real directories before linking a configuration.
 link_dot() {
     local name=$1 dst="${2:-$USER_HOME/.config/$1}"
     if [[ -e $dst && ! -L $dst ]]; then
@@ -556,18 +557,10 @@ PKGS=(
     #     "Cannot create XWayland server".
     xorg-xwayland xwayland-satellite xcb-util-cursor
     # shell + terminal + editor (starship and eza are used by dots/fish)
-    fish kitty neovim micro starship eza
-    # emacs (dots/emacs — GUI build, pdf-tools renders real PDF pages in a
-    # buffer, so this is not iNiR's/scripted-terminal territory). poppler-glib
-    # is pdf-tools' epdfinfo build dependency (autoconf/automake/pkgconf/gcc
-    # themselves are assumed already present via base-devel, see the header
-    # comment). ripgrep backs consult-ripgrep (SPC /); clang provides clangd
-    # for C/C++ eglot. typst, tinymist, tectonic and pandoc-cli are the same
-    # build/preview pipeline dots/nvim's typst.lua, tectonic.lua and
-    # markdown-pdf.lua used, now driven from dots/emacs/lisp/init-preview.el
-    # instead — still needed even though zathura is no longer, pdf-tools
-    # replaced it as the viewer.
-    emacs poppler-glib ripgrep clang typst tinymist tectonic pandoc-cli
+    fish ghostty zed starship eza
+    ripgrep clang typst tinymist tectonic pandoc-cli
+    # Yazi previews, archive handling and fuzzy search
+    yazi ffmpegthumbnailer 7zip jq poppler fd fzf zoxide resvg
     # noctalia runtime deps that live in the official repos
     # (imagemagick also resizes the wallpaper in bin/noctalia-telegram-theme)
     imagemagick brightnessctl ffmpeg wlr-randr python libqalculate
@@ -582,19 +575,8 @@ PKGS=(
     # random-wallpaper is installed with `uv tool install` in the config step;
     # uv brings its Qt (PySide6) and, if need be, its Python along.
     uv
-    # apps. Dolphin is the file manager (Super+E in 70-binds.kdl); ark, okular
-    # and imv are what it hands archives, documents and images to. The
-    # associations are in share/mimeapps.list, copied into place further down.
-    #
-    # nautilus is deliberately NOT listed and equally deliberately not removed:
-    # it is a hard dependency of xdg-desktop-portal-gnome above, which is the
-    # only portal backend serving ScreenCast under niri (niri implements
-    # org.gnome.Mutter.ScreenCast and that backend is what translates portal
-    # calls into it — see the niri README). Removing it costs screen sharing.
-    # So it stays on disk and is kept from ever being chosen, in both places
-    # that can choose it: [Removed Associations] in share/mimeapps.list, and
-    # the FileManager1 D-Bus override in share/dbus-1/services/.
-    dolphin ark okular imv
+    ark okular imv
+    vlc vlc-plugin-dca vlc-plugin-ffmpeg vlc-plugins-extra
     # Runtime libraries for Zen, which is installed from the upstream tarball
     # (install/zen-install.sh) rather than from a package, so nothing pulls
     # these in on its own. Same list zen-browser-bin declares as its depends:
@@ -654,7 +636,7 @@ if step_ask "Official packages (${#PKGS[@]} from the repos)"; then
         TODO+=("add the $UCODE_PKG initrd to your boot entry")
     fi
 else
-    warn "skipped — niri, kitty, fish and the rest are NOT installed"
+    warn "skipped — niri, ghostty, fish and the rest are NOT installed"
     warn "the steps below assume these packages; expect them to fall short"
     TODO+=("install the base packages: pacman -S --needed ${PKGS[*]}")
 fi
@@ -714,16 +696,14 @@ AUR_PKGS=(
     darkly-bin          # Qt style — QT_STYLE_OVERRIDE in 40-environment.kdl
     # zen is deliberately NOT here — it comes from the upstream tarball, in its
     # own step below. See install/zen-install.sh for why.
-    google-chrome
-    yandex-music
     happ-desktop-bin
 )
 
 if [[ $SKIP_AUR == 1 ]]; then
-    warn "AUR skipped — chrome, yandex-music and happ NOT installed"
+    warn "AUR skipped — Darkly and Happ NOT installed"
     TODO+=("install AUR packages later: yay -S ${AUR_PKGS[*]}")
 elif ! step_ask "AUR packages (${AUR_PKGS[*]})"; then
-    warn "skipped — chrome, yandex-music and happ NOT installed"
+    warn "skipped — Darkly and Happ NOT installed"
     TODO+=("install AUR packages later: yay -S ${AUR_PKGS[*]}")
 else
     step "AUR helper (yay)"
@@ -758,7 +738,7 @@ else
     fi
 
     if (( ! HAVE_YAY )); then
-        warn "no AUR helper — chrome, yandex-music and happ NOT installed"
+        warn "no AUR helper — Darkly and Happ NOT installed"
         TODO+=("install yay, then: yay -S ${AUR_PKGS[*]}")
     else
         step "AUR packages"
@@ -785,6 +765,21 @@ if step_ask "Noctalia (GitHub main)"; then
             warn "Noctalia installation failed"
             TODO+=("$REPO_ROOT/update.sh noctalia")
         fi
+    fi
+fi
+
+if step_ask "Yandex Music (SpolzerMod/yamusic-rs)"; then
+    MUSIC_DIR="$REPO_ROOT/pkgs/yamusic-rs"
+    if MUSIC_INFO=$(cd "$MUSIC_DIR" && as_user env BUILDDIR="$MUSIC_DIR" makepkg --printsrcinfo); then
+        mapfile -t MUSIC_DEPS < <(awk '$1 == "depends" {print $3}' <<< "$MUSIC_INFO")
+        if ! pacman -S --needed --noconfirm "${MUSIC_DEPS[@]}" ||
+           ! as_user "$MUSIC_DIR/update.sh" --build-local ||
+           ! pacman -U --needed --noconfirm "$MUSIC_DIR/packages/current.pkg.tar.zst"; then
+            warn "Yandex Music installation failed"
+            TODO+=("$REPO_ROOT/update.sh music")
+        fi
+    else
+        TODO+=("$REPO_ROOT/update.sh music")
     fi
 fi
 
@@ -908,6 +903,19 @@ else
     info "skipped — noctalia falls back to the wallpaper it ships"
 fi
 
+# Optional even in unattended mode.
+step "Optional editor: Neovim + LVim"
+if (( ! WITH_NVIM && ! ASSUME_YES )) && [[ -t 0 ]]; then
+    read -rp "    Install Neovim? [y/N] " reply || reply=""
+    case ${reply,,} in y|yes) WITH_NVIM=1 ;; esac
+fi
+if (( WITH_NVIM )); then
+    if ! pacman -S --needed --noconfirm neovim; then
+        WITH_NVIM=0
+        TODO+=("install Neovim: pacman -S neovim")
+    fi
+fi
+
 # ─── config ─────────────────────────────────────────────────────────────────
 if [[ $SKIP_LINK == 1 ]]; then
     warn "config linking skipped"
@@ -972,25 +980,13 @@ else
             HAVE_RANDOM_WALLPAPER=0
         fi
 
-        # Dolphin right-click actions. These are what unar-here and
-        # fix-legacy-names are reached through, so they follow the scripts.
-        SERVICEMENU_DIR="$USER_HOME/.local/share/kio/servicemenus"
-        as_user mkdir -p "$SERVICEMENU_DIR"
-        for d in "$REPO_ROOT"/share/kio/servicemenus/*.desktop; do
-            as_user ln -sf "$d" "$SERVICEMENU_DIR/$(basename "$d")"
-        done
-        info "Dolphin service menus linked into ~/.local/share/kio/servicemenus"
-
-        # org.freedesktop.FileManager1 follows mimeapps.list. nautilus ships a
-        # .service claiming that name too and cannot be uninstalled (see the
-        # package list); ~/.local/share beats /usr/share, and what this one
-        # activates is bin/filemanager1-dispatch rather than a fixed app.
+        # Route desktop reveal requests to Yazi in Ghostty.
         as_user mkdir -p "$USER_HOME/.local/share/dbus-1/services"
         as_user ln -sf "$REPO_ROOT/share/dbus-1/services/org.freedesktop.FileManager1.service" \
                 "$USER_HOME/.local/share/dbus-1/services/org.freedesktop.FileManager1.service"
-        info "FileManager1 D-Bus name pinned to Dolphin"
+        info "FileManager1 D-Bus name routes to Yazi"
 
-        # Default applications. Copied rather than linked: Dolphin and every
+        # Default applications. Copied rather than linked: file managers and every
         # other app rewrites this file whenever you tick "set as default", and a
         # symlink would leave the repo permanently dirty. Its [Removed
         # Associations] section is what keeps nautilus from ever being offered.
@@ -1190,53 +1186,24 @@ EOF
         TODO+=("link the shell config: ln -s $REPO_ROOT/dots/fish ~/.config/fish")
     fi
 
-    if step_ask "Emacs config"; then
-        # ~/.emacs.d, not ~/.config/emacs: Emacs only looks at the XDG path
-        # when ~/.emacs.d does not already exist at first launch, and on a
-        # from-scratch install neither exists yet — ~/.emacs.d is the one it
-        # actually falls back to (confirmed with `emacs --batch --eval
-        # '(message user-emacs-directory)'`).
-        link_dot emacs "$USER_HOME/.emacs.d"
-        info "$USER_HOME/.emacs.d -> $REPO_ROOT/dots/emacs"
-        TODO+=("first Emacs launch installs packages, builds pdf-tools' epdfinfo server and compiles treesitter grammars — takes a couple of minutes and needs network")
-    else
-        warn "Emacs keeps its default (blank) config"
-        TODO+=("link the config: ln -s $REPO_ROOT/dots/emacs ~/.emacs.d")
+    if step_ask "Yazi config and folder-priority plugin"; then
+        link_dot yazi
     fi
-
-    if step_ask "kitty config"; then
-        # Only kitty.conf is symlinked, not the whole directory: noctalia renders
-        # themes/noctalia.conf into ~/.config/kitty on every wallpaper change, and
-        # that generated file has no business in the repo.
-        KITTY_CFG="$USER_HOME/.config/kitty"
-        # An earlier version of this script symlinked the whole directory. Drop that
-        # link FIRST: otherwise every path below resolves inside the repo, and the
-        # tracked kitty.conf gets moved aside and replaced by a symlink to itself.
-        if [[ -L $KITTY_CFG ]]; then
-            rm -f "$KITTY_CFG"
-            info "replaced the old whole-directory symlink"
+    if step_ask "Ghostty config"; then
+        GHOST="$USER_HOME/.config/ghostty"
+        as_user mkdir -p "$GHOST/themes"
+        if [[ -f $GHOST/config.ghostty && ! -L $GHOST/config.ghostty ]]; then
+            as_user mv "$GHOST/config.ghostty" "$GHOST/config.ghostty.bak.$(date +%s)"
         fi
-        as_user mkdir -p "$KITTY_CFG/themes"
-        if [[ -f $KITTY_CFG/kitty.conf && ! -L $KITTY_CFG/kitty.conf ]]; then
-            as_user mv "$KITTY_CFG/kitty.conf" "$KITTY_CFG/kitty.conf.bak.$(date +%Y%m%d%H%M%S)"
+        as_user ln -sfn "$REPO_ROOT/dots/ghostty/config.ghostty" "$GHOST/config.ghostty"
+        if [[ ! -e $GHOST/themes/noctalia ]]; then
+            as_user cp "$REPO_ROOT/dots/ghostty/themes/noctalia" "$GHOST/themes/noctalia"
         fi
-        as_user ln -sf "$REPO_ROOT/dots/kitty/kitty.conf" "$KITTY_CFG/kitty.conf"
-        # Seed the palette so the terminal has colours before noctalia first runs
-        # its template; noctalia overwrites this file, never the repo.
-        if [[ ! -f $KITTY_CFG/themes/noctalia.conf ]]; then
-            as_user cp "$REPO_ROOT/dots/kitty/theme.conf" "$KITTY_CFG/themes/noctalia.conf"
-        fi
-        info "$KITTY_CFG/kitty.conf -> $REPO_ROOT/dots/kitty/kitty.conf"
-        # No TODO here: dots/noctalia/settings.toml enables the kitty template, so
-        # colours follow the wallpaper from first login.
-    else
-        warn "kitty keeps its defaults — no palette, no padding, no font settings"
-        TODO+=("link kitty.conf: ln -s $REPO_ROOT/dots/kitty/kitty.conf ~/.config/kitty/kitty.conf")
     fi
 
     if step_ask "telegram palette template"; then
         # The template noctalia-telegram-theme renders. It is config, not generated
-        # output, so the directory is symlinked into the repo like kitty.conf is;
+        # output, so the directory is symlinked into the repo like config.ghostty is;
         # the script writes its rendered copy to a temp dir, never here.
         TG_TEMPLATE_DIR="$USER_HOME/.config/noctalia/telegram"
         as_user mkdir -p "$USER_HOME/.config/noctalia"
@@ -1252,7 +1219,7 @@ EOF
         TODO+=("link the template: ln -s $REPO_ROOT/dots/telegram ~/.config/noctalia/telegram")
     fi
 
-    if step_ask "neovim (LVim)"; then
+    if (( WITH_NVIM )); then
         NVIM_CFG="$USER_HOME/.config/nvim"
         if [[ -e $NVIM_CFG ]]; then
             info "$NVIM_CFG already exists — left alone"
@@ -1269,9 +1236,6 @@ EOF
             warn "could not clone LVim"
             TODO+=("clone https://github.com/ivanovichelovek/LVim.git into ~/.config/nvim")
         fi
-    else
-        warn "~/.config/nvim left alone — nvim starts unconfigured"
-        TODO+=("clone https://github.com/ivanovichelovek/LVim.git into ~/.config/nvim")
     fi
 
     if step_ask "app configs"; then
@@ -1558,11 +1522,11 @@ cat <<EOF
   The panel scale lives in dots/niri/config.d/05-local-output.kdl — edit it freely.
 
   Workspaces and their apps (see dots/niri/config.d/90-user-extra.kdl):
-    term   kitty
-    web    zen, google-chrome
+    term   Ghostty
+    web    zen
     chat   telegram
-    code   nvim  (kitty --class nvim)
-    music  yandex-music
+    code   Zed
+    music  Yandex Music (yamusic-rs)
     vpn    happ
 
 EOF

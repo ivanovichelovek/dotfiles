@@ -13,6 +13,7 @@ Arch через pacman. При ошибке этого шага скрипт о�
 | niri | При ошибке запуска niri-git пересобрать его через yay, проверить конфиг |
 | noctalia | Собрать [Noctalia](https://github.com/noctalia-dev/noctalia) из main. При первом переходе подтвердите замену noctalia-git пакетом noctalia-github. Флаг --check показывает ревизию |
 | ayugram | Обновить [AyuGram Glass](../pkgs/ayugram-glass/). Флаг --check проверяет патчи |
+| music | Обновить Yandex Music из [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) с проверкой SHA-256 релиза |
 | zen | Обновить /opt/zen с помощью install/zen-install.sh. Перед этим закройте Zen |
 | wallpaper | Обновить [RandomWallpaper](https://github.com/ivanovichelovek/RandomWallpaper) из GitHub Releases с проверкой SHA256SUMS или через uv для установки через uv |
 | flatpak | Обновить приложения и среды выполнения Flatpak |
@@ -28,15 +29,17 @@ Arch через pacman. При ошибке этого шага скрипт о�
 
 ### Официальные репозитории Arch
 
-В основном списке 71 пакет.
+Для изображений используется imv, для видео — VLC. Включены все четыре явно установленных пакета VLC с исходной машины.
 
 | Группа | Пакеты |
 |---|---|
 | Графика и рабочий стол | `mesa`, `alsa-ucm-conf`, `power-profiles-daemon`, `niri`, `xdg-desktop-portal-gtk`, `xdg-desktop-portal-gnome`, `polkit-gnome`, `xdg-user-dirs`, `qt6-wayland`, `xorg-xwayland`, `xwayland-satellite`, `xcb-util-cursor` |
-| Терминал и редакторы | `fish`, `wezterm`, `neovim`, `micro`, `starship`, `eza` |
-| Документы и разработка | `emacs`, `poppler-glib`, `ripgrep`, `clang`, `typst`, `tinymist`, `tectonic`, `pandoc-cli` |
+| Терминал и редакторы | `fish`, `ghostty`, `zed`, `starship`, `eza` |
+| Документы и разработка | `ripgrep`, `clang`, `typst`, `tinymist`, `tectonic`, `pandoc-cli` |
 | Мультимедиа и утилиты | `imagemagick`, `brightnessctl`, `ffmpeg`, `wlr-randr`, `python`, `libqalculate`, `python-gobject`, `gtk4`, `librsvg`, `uv` |
-| Файлы и просмотр | `dolphin`, `ark`, `okular`, `imv` |
+| Файлы и просмотр | `yazi`, `ark`, `okular`, `imv` |
+| Поиск и предпросмотр | `ffmpegthumbnailer`, `7zip`, `jq`, `poppler`, `fd`, `fzf`, `zoxide`, `resvg` |
+| Видео | `vlc`, `vlc-plugin-dca`, `vlc-plugin-ffmpeg`, `vlc-plugins-extra` |
 | Библиотеки Zen | `gtk3`, `libxt`, `dbus-glib`, `nss`, `mailcap` |
 | Архивы и оформление | `unarchiver`, `plasma-integration`, `kde-cli-tools`, `kvantum` |
 | Буфер обмена, снимки и ввод | `cliphist`, `wl-clipboard`, `grim`, `slurp`, `wlsunset`, `keyd` |
@@ -48,15 +51,19 @@ Arch через pacman. При ошибке этого шага скрипт о�
 
 ### AUR
 
-Если yay отсутствует, устанавливается `yay-bin`. Затем устанавливаются `darkly-bin`, `google-chrome`, `yandex-music`, `happ-desktop-bin`.
+Если yay отсутствует, устанавливается `yay-bin`. Затем устанавливаются `darkly-bin`, `happ-desktop-bin`.
 
 ### GitHub и локальные сборки
 
 - Noctalia из ветки main и AyuGram Glass с восемью патчами.
 - Zen Browser из официального архива.
 - RandomWallpaper через uv при настройке Niri. Существующий пакет pacman сохраняется.
-- Конфигурация LVim для Neovim при отсутствии пользовательской конфигурации и отдельная коллекция обоев.
+- Yandex Music из SpolzerMod/yamusic-rs и отдельная коллекция обоев.
 - Утилиты рабочего стола из [bin/](../bin/), включая Bookshelf и генератор темы Telegram.
+
+### По желанию
+
+Neovim с LVim вынесен в отдельный шаг `[y/N]`. Для установки без диалога передайте `--with-nvim`. Один `--yes` его пропускает.
 
 ### В зависимости от оборудования
 

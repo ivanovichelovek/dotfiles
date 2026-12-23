@@ -39,10 +39,12 @@ window-rule {
 
 // ── Per-app fixes ───────────────────────────────────────────────────────────
 
-// WezTerm: work around initial configure bug (needs an empty default width).
+// Ghostty and Yazi share the same column width.
 window-rule {
-    match app-id=r#"^org\.wezfurlong\.wezterm$"#
-    default-column-width {}
+    match app-id="com.mitchellh.ghostty"
+    match app-id="local.terminal.yazi"
+    match app-id="yazi"
+    default-column-width { proportion 0.5; }
 }
 
 // Firefox / Zen: picture-in-picture window opens floating.

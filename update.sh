@@ -13,7 +13,7 @@ installed() { pacman -Q "$1" >/dev/null 2>&1; }
 update_one() {
     case $1 in
         system) run sudo pacman -Syu ;;
-        aur) run yay -Sua --devel --ignore noctalia,noctalia-bin,noctalia-git,noctalia-github,ayugram-desktop-glass,random-wallpaper ;;
+        aur) run yay -Sua --devel --ignore noctalia,noctalia-bin,noctalia-git,noctalia-github,ayugram-desktop-glass,random-wallpaper,yamusic-rs-bin ;;
         niri)
             if installed niri-git && ! /usr/bin/niri --version >/dev/null 2>&1; then
                 run yay -S --rebuild niri-git || return 1
@@ -21,6 +21,7 @@ update_one() {
             run niri validate -c "$PWD/dots/niri/config.kdl" ;;
         noctalia) run ./pkgs/noctalia/update.sh "${@:2}" ;;
         ayugram) run ./pkgs/ayugram-glass/update.sh "${@:2}" ;;
+        music) run ./pkgs/yamusic-rs/update.sh "${@:2}" ;;
         zen) run sudo ./install/zen-install.sh --user "$(id -un)" ;;
         wallpaper) run ./install/update-wallpaper.sh ;;
         flatpak) run flatpak update ;;
@@ -29,16 +30,17 @@ update_one() {
     esac
 }
 if [[ $target == -h || $target == --help ]]; then
-    echo "Usage: ./update.sh [--dry-run] [all|system|aur|niri|noctalia|ayugram|zen|wallpaper|flatpak|config]"
+    echo "Usage: ./update.sh [--dry-run] [all|system|aur|niri|noctalia|ayugram|music|zen|wallpaper|flatpak|config]"
     exit 0
 fi
-if (( $# )) && [[ "$target $*" != 'ayugram --check' && "$target $*" != 'ayugram --cached-check' && "$target $*" != 'noctalia --check' ]]; then exit 2; fi
+if (( $# )) && [[ "$target $*" != 'ayugram --check' && "$target $*" != 'ayugram --cached-check' && "$target $*" != 'noctalia --check' && "$target $*" != 'music --check' ]]; then exit 2; fi
 if [[ $target != all ]]; then update_one "$target" "$@"; exit; fi
 update_one system
 steps=()
 if command -v yay >/dev/null; then steps+=(aur); elif pacman -Qm | grep . >/dev/null; then echo 'AUR: требуется yay' >&2; fi
 if installed niri-git || installed niri; then steps+=(niri); fi
 if installed noctalia-git || installed noctalia-github || installed noctalia || installed noctalia-bin; then steps+=(noctalia); fi
+if installed yamusic-rs-bin; then steps+=(music); fi
 if installed ayugram-desktop-glass; then steps+=(ayugram); fi
 if [[ -f /opt/zen/application.ini ]]; then steps+=(zen); fi
 if installed random-wallpaper || [[ -x $HOME/.local/bin/random-wallpaper ]]; then steps+=(wallpaper); fi

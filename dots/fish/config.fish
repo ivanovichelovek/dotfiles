@@ -41,3 +41,6 @@ end
 if test -f ~/.config/fish/conf.d/secrets.fish
     source ~/.config/fish/conf.d/secrets.fish
 end
+
+set -gx EDITOR "zeditor --wait"
+set -gx VISUAL "zeditor --wait"

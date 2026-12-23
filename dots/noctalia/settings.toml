@@ -88,23 +88,9 @@ mode = "dark"
 source = "wallpaper"
 wallpaper_scheme = "m3-tonal-spot"
 
-    # Templates noctalia re-renders on every palette change. Each id maps to
-    # /usr/share/noctalia/assets/templates/<id>/, whose apply.sh also reloads
-    # the running app — kitty's sends SIGUSR1.
-    #
-    # "neovim" is a community template — noctalia downloads it into
-    # ~/.local/state/noctalia/community-templates on first use. It renders
-    # ~/.config/nvim/lua/matugen.lua and signals nvim with SIGUSR1; the nvim
-    # side of that lives in the LVim repo (lua/plugins/base16.lua), which this
-    # repo only clones, so it has to be committed there separately.
     [theme.templates]
-    # "kcolorscheme" writes ~/.local/share/color-schemes/noctalia.colors and
-    # applies it, which is where Dolphin and every other KDE app take their
-    # colours from under QT_QPA_PLATFORMTHEME "kde". iNiR generated a static
-    # kdeglobals with matugen for this; here the palette follows the wallpaper
-    # like everything else, so that file is deliberately not carried over.
-    builtin_ids = [ "kitty", "kcolorscheme" ]
-    community_ids = [ "neovim" ]
+    builtin_ids = [ "ghostty", "kcolorscheme" ]
+    community_ids = []
 
 [wallpaper.default]
 path = "/home/ivanc/Pictures/Wallpapers/konachan-398920.jpg"

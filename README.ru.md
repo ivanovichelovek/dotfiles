@@ -53,10 +53,10 @@ mkdir -p ~/.local/bin
 ln -s ~/dotfiles/bin/*  ~/.local/bin/
 ln -s ~/dotfiles/dots/fish   ~/.config/fish
 
-# kitty: только файл конфига — themes/ генерирует noctalia
-mkdir -p ~/.config/kitty/themes
-ln -s ~/dotfiles/dots/kitty/kitty.conf ~/.config/kitty/kitty.conf
-cp    ~/dotfiles/dots/kitty/theme.conf ~/.config/kitty/themes/noctalia.conf
+mkdir -p ~/.config/ghostty/themes
+ln -s ~/dotfiles/dots/ghostty/config.ghostty ~/.config/ghostty/config.ghostty
+cp ~/dotfiles/dots/ghostty/themes/noctalia ~/.config/ghostty/themes/noctalia
+ln -s ~/dotfiles/dots/yazi ~/.config/yazi
 
 # telegram: шаблон палитры, который рендерит хук noctalia
 mkdir -p ~/.config/noctalia
@@ -71,12 +71,7 @@ noctalia msg plugins enable ivanovichelovek/equals-calc
 niri validate            # должно напечатать "config is valid"
 ```
 
-Нужны: `niri`, `noctalia`, `kitty`, `fish`, Zen, `google-chrome`,
-`telegram-desktop`, `yandex-music`, `happ-desktop-bin`, `dolphin`, `cliphist`,
-`wl-clipboard` и агент polkit — `bootstrap.sh` ставит всё это сам.
-
-Zen — единственный, кто ставится не пакетом. См.
-[Zen Browser](#zen-browser) ниже.
+[Список программ](docs/packages.ru.md). Neovim устанавливается только по явному выбору.
 
 Все вспомогательные скрипты лежат в `bin/` и симлинкуются в `~/.local/bin`:
 `focused-app-watch`, `gcal-add`, `lock-and-suspend`, `niri-pin-window`, `niri-stack-toggle`, `niri-toggle-gaps`,
@@ -86,20 +81,6 @@ Zen — единственный, кто ставится не пакетом. �
 у шелла.
 `claude-state` лежит там же, но запускается руками — см.
 [Переезд на новую машину](#переезд-на-новую-машину).
-
-`unar-here` и `fix-legacy-names` вызываются не из шелла, а из контекстного меню
-Dolphin (`share/kio/servicemenus/`). Бэкенд libzip в Ark следует спецификации и
-читает имена без флага UTF-8 как CP437, поэтому сделанный в Windows ZIP с
-именами в CP866 распаковывается как `ÉπíÑª¡¿¬¿`. `unar-here` распаковывает через
-`unar`, который кодировку определяет сам; `fix-legacy-names` обходит каталог и
-чинит уже испорченные имена. У самого Ark настройки кодировки нет, так что его
-собственное «Extract here» по-прежнему ломает имена.
-
-Случайные клики тачпада в nvim лечатся внутри самого nvim (`mouse = ""` в
-`~/.config/nvim/lua/config/options.lua`), а не отключением устройства. Более
-ранний демон `niri-nvim-touchpad` делал именно последнее через `EVIOCGRAB` и
-удалён: ему требовался привилегированный ACL на устройство ввода, и он убивал
-тачпад целиком, включая переключение фокуса мышью.
 
 **Каждый шаг спрашивает перед запуском.** Первый вопрос — «отвечать «да» на все
 последующие шаги?»: согласиться один раз, и дальше всё пройдёт без вопросов.
@@ -187,34 +168,7 @@ output "eDP-1" {
 включая `position`. У файла та же ловушка с отсутствующим include и то же
 решение: `cp dots/niri/config.d/05-local-output.kdl.example dots/niri/config.d/05-local-output.kdl`.
 
-Файловый менеджер в репозитории — **Dolphin**, и используется только он: тема Qt
-в `dots/qt/` существует ради него. Ему обязателен `XDG_MENU_PREFIX` (см.
-`40-environment.kdl`), без которого он не открывает ничего вообще. Собственные
-`dolphinrc` и `kservicemenurc` здесь не отслеживаются.
-
-nautilus при этом остаётся установленным, и это намеренно. Он жёсткая
-зависимость `xdg-desktop-portal-gnome` — единственного бэкенда портала, который
-под niri обслуживает `ScreenCast`: niri сам реализует
-`org.gnome.Mutter.ScreenCast`, а этот бэкенд переводит в него портальные вызовы.
-Удалить nautilus — потерять демонстрацию экрана в Discord, браузерах и OBS.
-Вместо этого он лишён возможности быть выбранным в обоих местах, где файловый
-менеджер вообще выбирается:
-
-- `share/mimeapps.list` — секция `[Removed Associations]` на все типы, которые
-  nautilus заявляет, так что он не предлагается ни для папок, ни для архивов
-- `share/dbus-1/services/org.freedesktop.FileManager1.service` — на это имя
-  шины претендуют и nautilus, и Dolphin, победитель не определён. «Показать в
-  файловом менеджере» из GTK-приложений идёт именно этим путём и mimeapps.list
-  не читает, так что одного первого пункта не хватило бы.
-
-Активация D-Bus действительно не умеет читать mimeapps.list: она сопоставляет
-имя шины с `.service` файлом, и на этом всё. Поэтому сервис не называет
-конкретный файловый менеджер — он запускает `bin/filemanager1-dispatch`, а тот
-смотрит дефолт для `inode/directory`, находит реализацию FileManager1 у этого
-приложения и делает `exec`, так что имя шины занимает и интерфейс обслуживает
-сам файловый менеджер. Меняешь дефолт где угодно — `xdg-mime`, настройки
-Dolphin, диалог «Открыть с помощью» — и оба способа открыть папку идут за ним.
-Ключ `--print` показывает, во что резолвится, ничего не запуская.
+`Super+E` открывает Yazi в Ghostty. Файлы и каталоги из других программ открывает `bin/filemanager1-dispatch`.
 
 ## Структура файлов
 
@@ -407,39 +361,9 @@ GTK4 без libadwaita, стиль регистрируется выше `PRIORI
 `dots/fish/conf.d/secrets.fish.example` и заполните. Никогда не кладите ключ в
 отслеживаемый файл: удаление его следующим коммитом не удаляет его из истории.
 
-## Neovim
+## Ghostty, Yazi, Zed
 
-`bootstrap.sh` клонирует [LVim](https://github.com/ivanovichelovek/LVim) (форк
-LazyVim) в `~/.config/nvim` по https, затем переводит `origin` на ssh и добавляет
-`upstream`, указывающий на LazyVim. Если `~/.config/nvim` уже существует, клон
-пропускается. Первый запуск `nvim` ставит плагины и требует сети.
-
-## kitty
-
-Симлинкуется только `kitty.conf`, а не весь каталог: noctalia рендерит
-`~/.config/kitty/themes/noctalia.conf` из своего шаблона при каждой смене обоев и
-шлёт запущенным экземплярам SIGUSR1, и этому сгенерированному файлу нечего делать
-в репозитории. `kitty.conf` подключает его; `theme.conf` здесь — затравка,
-копируемая при установке, чтобы у терминала были цвета ещё до первого запуска
-noctalia. Включите шаблон kitty в настройках noctalia, чтобы цвета следовали за
-обоями.
-
-Строку `include themes/noctalia.conf` держите дословно — `apply.sh` у noctalia
-дописывает её, если её нет, а `kitty.conf` является симлинком в этот репозиторий.
-
-`background_opacity 0.85` означает, что сквозь терминал видны обои. Это не
-артефакт отрисовки; поднимите до `1.0` для непрозрачного фона.
-
-Отступ задаётся через `window_padding_width`, а **не** `window_margin_width`.
-Padding — это «пустая область между текстом и границей окна», она заливается
-фоном терминала и потому подчиняется `background_opacity`. Margin — «пустая
-область снаружи границы», она не закрашивается вообще: при margin в 21.75pt обои
-просвечивали сквозь неё на полную яркость, тогда как область текста сидела за
-непрозрачностью 0.85, и жёсткий стык между ними читался как разрез окна посередине.
-Ненулевой margin вдобавок заставляет kitty рисовать рамки окна.
-
-`ctrl+f` назначен на киттен `search.py`, которого здесь нет — бинд ничего не
-делает, пока вы не положите этот киттен в `~/.config/kitty`.
+`Super+Return` открывает Ghostty. Noctalia генерирует его палитру. В Yazi сохранены F4 и F5 для плагина folder-priority. `Super+X` запускает Zed. Neovim с LVim устанавливается только при ответе «да» на отдельный вопрос или с `--with-nvim`. Флаг `--yes` сам по себе его пропускает.
 
 ## Zen Browser
 
@@ -786,12 +710,11 @@ PCI-устройству мультимедийного класса (`0x04*`, �
 
 | рабочий стол | приложение | `app-id` |
 |---|---|---|
-| `term` | kitty | `kitty` (кроме заголовков `remind-*`) |
+| `term` | Ghostty | `com.mitchellh.ghostty` |
 | `web` | Zen | `^zen(-browser)?$` |
-| `web` | Google Chrome | `google-chrome` |
-| `chat` | Telegram | `org.telegram.desktop` |
-| `code` | Neovim | `nvim` (kitty `--class nvim`) |
-| `music` | Yandex Music | `YandexMusic` |
+| `chat` | AyuGram | `com.ayugram.desktop` |
+| `code` | Zed | `dev.zed.Zed` |
+| `music` | Yandex Music | `yamusic-rs` |
 | `vpn` | Happ | `Happ` |
 
 Все, кроме терминала, открываются развёрнутыми. `Mod+1`…`Mod+6` фокусируют их в
@@ -818,10 +741,7 @@ PCI-устройству мультимедийного класса (`0x04*`, �
 переписывает число: в файле теперь несколько строк `opacity`, и прежний `sed` по
 значению переписал бы вместе с ним и исключения выше.
 
-Отдельно: kitty полупрозрачен сам по себе (`background_opacity 0.85`, см.
-[kitty](#kitty)). Поэтому сквозь терминал видны обои даже при полной
-непрозрачности со стороны компози́тора — это kitty, а не затемнение, и niri этого
-не отменяет. Только собственная настройка kitty.
+Ghostty — `background-opacity = 0.85`.
 
 ### Закрепление окна — `Mod+O`
 
@@ -918,7 +838,7 @@ Noctalia не может перехватывать глобальные кла�
 |---|---|
 | `=2+2*sqrt(9)` | `= 8` — Enter копирует ответ |
 | `2+2`, `10 km to m`, `100 usd to eur` | то же самое, `=` не нужен |
-| реальная команда, напр. `htop` | `Run: <набранное>` — Enter открывает это в kitty |
+| реальная команда, напр. `htop` | `Run: <набранное>` — Enter открывает это в Ghostty |
 | несуществующая, напр. `ajdfkl` | строка `Run:` показывается, но Enter ничего не делает — терминал под опечатку не открывается |
 
 Обе вещи noctalia умеет и сама, но только за префиксом: любой провайдер
