@@ -17,9 +17,9 @@ import time
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 OUT = os.path.join(RUNTIME, "focused-app.json")
 
-TERMINALS = {"foot", "footclient", "alacritty", "org.wezfurlong.wezterm",
+TERMINALS = {"foot", "footclient", "alacritty",
              "com.mitchellh.ghostty", "org.kde.konsole", "org.gnome.console",
-             "org.gnome.terminal", "xterm", "st", "wezterm"}
+             "org.gnome.terminal", "xterm", "st"}
 SHELLS = {"fish", "bash", "zsh", "sh", "dash", "nu", "elvish", "xonsh", "tcsh", "ksh"}
 # Интерпретаторы: показываем не их, а запущенный скрипт.
 INTERPRETERS = {"python", "python3", "python2", "node", "nodejs", "bun", "deno", "perl", "ruby",
