@@ -55,7 +55,7 @@
     :prefix "SPC")
 
   ;; Icons are plain characters from the Nerd Font already in use for the
-  ;; terminal/kitty (JetBrainsMono Nerd Font Mono) — which-key just prints
+  ;; terminal/WezTerm (JetBrainsMono Nerd Font Mono) — which-key just prints
   ;; whatever string you give it, there's no icon system to configure.
   (ic/leader
     "f" '(:ignore t :which-key "  file")
