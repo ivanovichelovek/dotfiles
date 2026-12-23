@@ -86,7 +86,7 @@ if [[ $mode != --repair ]]; then
     fi
     diff -u "$root/PKGBUILD" PKGBUILD || [[ $? == 1 ]]
     grep -qx 'pkgname=ayugram-desktop-glass' PKGBUILD
-    grep -Fq 'options=(!debug)' PKGBUILD
+    grep -Fq 'options=(!debug !lto)' PKGBUILD
     grep -Fq '"$startdir"/patches/*.patch' PKGBUILD
     if [[ $mode == update && $base != "$target" ]]; then
         read -rp 'Продолжить с этим рецептом AUR? [y/N] ' answer

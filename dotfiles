@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+SCRIPT_DIR=$PWD/install
+action=${1:-help}
+if (( $# )); then shift; fi
+case $action in
+    help|-h|--help)
+        cat <<'HELP'
+./dotfiles list                         Модули установки
+./dotfiles packages [группа]            Списки пакетов с локальными правками
+./dotfiles plan [модуль] [флаги]        Шаги установки без изменений
+./dotfiles install [модуль] [флаги]     Установка через sudo
+./dotfiles update [--dry-run] [цель]    Обновление системы или приложения
+./dotfiles doctor [цель|--repair]       Диагностика, по умолчанию без изменений
+./dotfiles clean [--apply]              Очистка, по умолчанию предпросмотр
+./dotfiles test                         Проверки во временном каталоге
+HELP
+        ;;
+    list) exec ./install/bootstrap.sh --list ;;
+    plan|install)
+        if (( $# )) && [[ $1 != -* ]]; then set -- --only "$@"; fi
+        if [[ $action == plan ]]; then set -- --plan "$@"; fi
+        for arg in "$@"; do
+            case $arg in -h|--help|--list|--plan) exec ./install/bootstrap.sh "$@" ;; esac
+        done
+        ./install/bootstrap.sh --plan "$@" >/dev/null
+        if (( EUID )); then exec sudo "$SCRIPT_DIR/bootstrap.sh" "$@"; fi
+        exec ./install/bootstrap.sh "$@" ;;
+    packages)
+        source ./install/lib/packages.sh
+        if (( ! $# )); then set -- arch aur multilib; fi
+        for group in "$@"; do
+            load_packages "$group" items
+            echo "# $group"
+            if (( ${#items[@]} )); then printf '%s\n' "${items[@]}"; fi
+        done ;;
+    update) exec ./update.sh "$@" ;;
+    doctor) exec ./doctor.sh "$@" ;;
+    clean|cleanup) exec ./cleanup.sh "$@" ;;
+    test)
+        ./tests/test-install.sh
+        exec bash ./tests/test-ayugram-libs.sh ;;
+    *) echo "Неизвестная команда $action. См. ./dotfiles help" >&2; exit 2 ;;
+esac

@@ -71,6 +71,7 @@ pkgbase = ayugram-desktop-glass
 	provides = ayugram-desktop=7.2.9
 	conflicts = ayugram-desktop
 	options = !debug
+	options = !lto
 	source = AyuGram-7.2.9-full.tar.gz::https://github.com/AyuGram/AyuGramDesktop/releases/download/v7.2.9/AyuGramDesktop-7.2.9-full.tar.gz
 	source = td-bc9c263e2bfee06aaab41e82db51a103376030bc.tar.gz::https://github.com/tdlib/td/archive/bc9c263e2bfee06aaab41e82db51a103376030bc.tar.gz
 	sha256sums = ead2665a32f38277e76d3041a5b780100afa0d87b7b1440c1278c5229936a842

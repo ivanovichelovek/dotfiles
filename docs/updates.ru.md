@@ -21,14 +21,14 @@ cd ~/dotfiles
 | `./update.sh system` | Обновит пакеты Arch через pacman |
 | `./update.sh aur` | Обновит пакеты AUR через yay, включая сборки из Git |
 | `./update.sh niri` | Проверит конфиг и при ошибке запуска `niri-git` сначала попробует пересобрать его через yay |
-| `./update.sh noctalia` | Соберёт оболочку из ветки `main` [Noctalia](https://github.com/noctalia-dev/noctalia) |
+| `./update.sh noctalia` | Запросит установку или пересборку [noctalia-git](https://aur.archlinux.org/packages/noctalia-git) через yay |
 | `./update.sh ayugram` | Сравнит рецепт с AUR и соберёт [AyuGram Glass](../pkgs/ayugram-glass/README.md) с локальными патчами |
 | `./update.sh music` | Проверит SHA-256 и установит пакет из [релиза yamusic-rs](https://github.com/SpolzerMod/yamusic-rs/releases) |
 | `./update.sh zen` | Обновит Zen в `/opt/zen` через [установщик браузера](../install/zen-install.sh) |
 | `./update.sh wallpaper` | Обновит RandomWallpaper через GitHub Releases или uv в зависимости от способа установки |
 | `./update.sh flatpak` | Обновит приложения и среды выполнения Flatpak |
 
-При первом переходе на GitHub-сборку Noctalia pacman предложит заменить `noctalia-git` на `noctalia-github`. Экран входа `noctalia-greeter` обновляется отдельно с пакетами Arch.
+В режиме `all` или `aur` команда `yay -Sua --devel` проверяет новые коммиты `noctalia-git`. Если установлен старый пакет `noctalia-github`, выполните `dotfiles update noctalia` и подтвердите замену пакета. В режиме `all` этот переход предлагается автоматически. Настройки пользователя остаются на месте. Экран входа `noctalia-greeter` обновляется отдельно с пакетами Arch.
 
 Если на компьютере пока стоит старый клиент `yandex-music`, установите новый командой `./update.sh music`. Общая команда `all` подхватит его после установки пакета `yamusic-rs-bin`.
 
@@ -61,3 +61,14 @@ git diff
 ```
 
 Последняя команда выполняет `git pull --ff-only`. Если локальная и удалённая ветки разошлись, Git остановится. Сначала сохраните нужные правки и разберите расхождения. Настройки, которые установщик скопировал в домашний каталог, после `git pull` нужно сверить вручную.
+
+## Очистка и диагностика
+
+Из каталога `~/dotfiles` запустите `./cleanup.sh` и `./doctor.sh` для проверки без изменений.
+
+- `./cleanup.sh --user --apply` очищает кэши pip, npm, sccache и каталоги сборки makepkg без изменений за 14 дней.
+- `./cleanup.sh --system --apply` оставляет две версии пакетов, удаляет старые дампы и незавершённые загрузки pacman, сокращает архив журнала до 500 МиБ. Потребуется sudo.
+- `./doctor.sh --links` переносит битую ссылку vimeworld-launcher в `~/.local/share/dotfiles/backups` и удаляет битую ссылку /usr/bin/bookshelf, если она не принадлежит пакету.
+- `./doctor.sh --repair` также исправляет путь Noctalia, при необходимости пересобирает niri-git и AyuGram, перезапускает включённый трекер Niri и повторяет неудачную синхронизацию ключей Arch. Сборка может занять несколько часов. Дождитесь успешной проверки Niri перед выходом из сеанса.
+
+Если остались ошибки systemd, скрипт перечислит службы и вернёт ненулевой код. Журнал отдельной службы можно открыть командой `journalctl -u имя.service -n 40`. Для пользовательской службы добавьте `--user`.

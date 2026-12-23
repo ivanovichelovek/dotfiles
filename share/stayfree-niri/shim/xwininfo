@@ -1,0 +1,6 @@
+#!/bin/bash
+# Поддельный xwininfo для StayFree: отдаёт данные моста stayfree-niri-bridge.
+D="${XDG_RUNTIME_DIR:-/run/user/$UID}/stayfree-niri"
+[[ $1 == -id ]] && exec cat "$D/win/$2.xwininfo"
+echo "xwininfo: only -id is supported" >&2
+exit 1

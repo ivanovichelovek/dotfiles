@@ -1,0 +1,12 @@
+[Unit]
+Description=niri → StayFree active window bridge
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/stayfree-niri-bridge
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

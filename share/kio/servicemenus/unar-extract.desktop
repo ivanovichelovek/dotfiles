@@ -10,4 +10,4 @@ Actions=extractUnar;
 Name=Extract here (detect encoding)
 Name[ru]=Распаковать здесь (определить кодировку)
 Icon=archive-extract
-Exec=kitty --hold -e unar-here %F
+Exec=ghostty --wait-after-command=true -e unar-here %F

@@ -1,0 +1,244 @@
+[
+  {
+    "context": "Editor && (vim_mode == normal || vim_mode == visual) && !VimWaiting && !menu",
+    "bindings": {
+      "space": null,
+      "space e": "project_panel::ToggleFocus",
+      "space f f": "file_finder::Toggle",
+      "space f g": "project_search::ToggleFocus",
+      "space /": "pane::DeploySearch",
+      "space b b": "tab_switcher::Toggle",
+      "space b d": "pane::CloseActiveItem",
+      "space w": "workspace::Save",
+      "space q": "workspace::CloseWindow",
+      "space s s": "outline::Toggle",
+      "space s p": "project_symbols::Toggle",
+      "space d d": "diagnostics::Deploy",
+      "space d n": "editor::GoToDiagnostic",
+      "space d p": "editor::GoToPreviousDiagnostic",
+      "space c a": "editor::ToggleCodeActions",
+      "space c r": "editor::Rename",
+      "space c f": "editor::Format",
+      "space g g": "git_panel::ToggleFocus",
+      "space g b": "git::Blame",
+      "space t t": "terminal_panel::Toggle",
+      "space r r": [
+        "task::Spawn",
+        {}
+      ],
+      "space r x": [
+        "task::Spawn",
+        {
+          "task_name": "Run: Current file"
+        }
+      ],
+      "space r c": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Test current file"
+        }
+      ],
+      "space j j": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Test current file"
+        }
+      ],
+      "space j r": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Run interactively"
+        }
+      ],
+      "space j n": [
+        "task::Spawn",
+        {
+          "task_name": "CP: New test"
+        }
+      ],
+      "space j e": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Edit tests"
+        }
+      ],
+      "space j a": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Accept output as expected"
+        }
+      ],
+      "space j s": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Stress test"
+        }
+      ],
+      "space j l": [
+        "task::Spawn",
+        {
+          "task_name": "CP: Listen (Competitive Companion)"
+        }
+      ],
+      "space r f": [
+        "task::Spawn",
+        {
+          "task_name": "C/C++: Format with project clang-format"
+        }
+      ],
+      "space r t": [
+        "workspace::SendKeystrokes",
+        "ctrl-` ctrl-w a"
+      ],
+      "space a s": [
+        "task::Spawn",
+        {
+          "task_name": "Asm: C/C++ → asm (Intel, -O2)"
+        }
+      ],
+      "space a shift-s": [
+        "task::Spawn",
+        {
+          "task_name": "Asm: C/C++ → asm (AT&T, -O2)"
+        }
+      ],
+      "space a 0": [
+        "task::Spawn",
+        {
+          "task_name": "Asm: C/C++ → asm (Intel, -O0)"
+        }
+      ],
+      "space a d": [
+        "task::Spawn",
+        {
+          "task_name": "Asm: Disassemble (objdump, Intel)"
+        }
+      ],
+      "space a shift-d": [
+        "task::Spawn",
+        {
+          "task_name": "Asm: Disassemble (objdump, AT&T)"
+        }
+      ],
+      "space a e": [
+        "task::Spawn",
+        {
+          "task_name": "ELF: Inspect (readelf / nm / ldd)"
+        }
+      ],
+      "space a r": [
+        "task::Spawn",
+        {
+          "task_name": "LL: Build & Run (C/C++/asm)"
+        }
+      ],
+      "space a z": [
+        "task::Spawn",
+        {
+          "task_name": "LL: Run with ASan+UBSan"
+        }
+      ],
+      "space a t": [
+        "task::Spawn",
+        {
+          "task_name": "LL: strace"
+        }
+      ],
+      "space a l": [
+        "task::Spawn",
+        {
+          "task_name": "LL: ltrace"
+        }
+      ],
+      "space a v": [
+        "task::Spawn",
+        {
+          "task_name": "LL: valgrind memcheck"
+        }
+      ],
+      "space a g": [
+        "task::Spawn",
+        {
+          "task_name": "GDB: TUI (regs + src)"
+        }
+      ],
+      "space a p": [
+        "task::Spawn",
+        {
+          "task_name": "GDB: pwndbg"
+        }
+      ],
+      "space a m": [
+        "task::Spawn",
+        {
+          "task_name": "Man: selected word"
+        }
+      ],
+      "space x d": "debugger::Start",
+      "space x b": "editor::ToggleBreakpoint",
+      "space x c": "debugger::Continue",
+      "space x n": "debugger::StepOver",
+      "space x i": "debugger::StepInto",
+      "space x o": "debugger::StepOut",
+      "space x p": "debugger::Pause",
+      "space x r": "debugger::Restart",
+      "space x q": "debugger::Stop",
+      "space x x": "debug_panel::ToggleFocus",
+      "space u h": "editor::ToggleInlayHints",
+      "space o o": [
+        "task::Spawn",
+        {
+          "task_name": "Web: open URL / search (Zen, niri tab)"
+        }
+      ],
+      "space o w": [
+        "task::Spawn",
+        {
+          "task_name": "Web: open URL / search (w3m)"
+        }
+      ],
+      "space o c": [
+        "task::Spawn",
+        {
+          "task_name": "Web: cppreference search (w3m)"
+        }
+      ],
+      "space ?": [
+        "task::Spawn",
+        {
+          "task_name": "Help: Keybind cheatsheet"
+        }
+      ],
+      "space h k": "zed::OpenKeymap"
+    }
+  },
+  {
+    "context": "Editor && (vim_mode == normal || vim_mode == visual) && !VimWaiting && !menu && extension == typ",
+    "bindings": {
+      "space r e": [
+        "task::Spawn",
+        {
+          "task_name": "Typst: Build PDF"
+        }
+      ],
+      "space r w": [
+        "task::Spawn",
+        {
+          "task_name": "Typst: Watch (zathura)"
+        }
+      ],
+      "space r s": [
+        "task::Spawn",
+        {
+          "task_name": "Typst: Stop Watch"
+        }
+      ],
+      "space r v": [
+        "task::Spawn",
+        {
+          "task_name": "Typst: Browser Preview"
+        }
+      ]
+    }
+  }
+]

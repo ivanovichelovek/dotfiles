@@ -13,13 +13,18 @@ installed() { pacman -Q "$1" >/dev/null 2>&1; }
 update_one() {
     case $1 in
         system) run sudo pacman -Syu ;;
-        aur) run yay -Sua --devel --ignore noctalia,noctalia-bin,noctalia-git,noctalia-github,ayugram-desktop-glass,random-wallpaper,yamusic-rs-bin ;;
+        aur) run yay -Sua --devel --ignore noctalia-github,ayugram-desktop-glass,random-wallpaper,yamusic-rs-bin ;;
         niri)
             if installed niri-git && ! /usr/bin/niri --version >/dev/null 2>&1; then
                 run yay -S --rebuild niri-git || return 1
             fi
             run niri validate -c "$PWD/dots/niri/config.kdl" ;;
-        noctalia) run ./pkgs/noctalia/update.sh "${@:2}" ;;
+        noctalia)
+            if [[ ${2:-} == --check ]]; then
+                run git ls-remote --exit-code https://github.com/noctalia-dev/noctalia.git refs/heads/main
+            else
+                run yay -S --devel noctalia-git
+            fi ;;
         ayugram) run ./pkgs/ayugram-glass/update.sh "${@:2}" ;;
         music) run ./pkgs/yamusic-rs/update.sh "${@:2}" ;;
         zen) run sudo ./install/zen-install.sh --user "$(id -un)" ;;
@@ -46,7 +51,8 @@ update_one system
 steps=()
 if command -v yay >/dev/null; then steps+=(aur); elif pacman -Qm | grep . >/dev/null; then echo 'AUR: требуется yay' >&2; fi
 if installed niri-git || installed niri; then steps+=(niri); fi
-if installed noctalia-git || installed noctalia-github || installed noctalia || installed noctalia-bin; then steps+=(noctalia); fi
+# Installed noctalia-git is handled once by yay -Sua --devel.
+if installed noctalia-github; then steps+=(noctalia); fi
 if installed yamusic-rs-bin; then steps+=(music); fi
 if installed ayugram-desktop-glass; then steps+=(ayugram); fi
 if [[ -f /opt/zen/application.ini ]]; then steps+=(zen); fi

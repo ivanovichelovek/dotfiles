@@ -17,7 +17,7 @@ import time
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 OUT = os.path.join(RUNTIME, "focused-app.json")
 
-TERMINALS = {"kitty", "foot", "footclient", "alacritty", "org.wezfurlong.wezterm",
+TERMINALS = {"foot", "footclient", "alacritty", "org.wezfurlong.wezterm",
              "com.mitchellh.ghostty", "org.kde.konsole", "org.gnome.console",
              "org.gnome.terminal", "xterm", "st", "wezterm"}
 SHELLS = {"fish", "bash", "zsh", "sh", "dash", "nu", "elvish", "xonsh", "tcsh", "ksh"}
@@ -158,42 +158,8 @@ def pretty_cwd(pid: int) -> str:
     return "~" + c[len(home):] if c == home or c.startswith(home + "/") else c
 
 
-def kitty_rc(pid: int) -> str | None:
-    """Через удалённое управление kitty: программа в активном окне активной вкладки."""
-    sock = os.path.join(RUNTIME, f"kitty-{pid}")
-    if not os.path.exists(sock):
-        return None
-    try:
-        r = subprocess.run(["kitty", "@", "--to", f"unix:{sock}", "ls"],
-                           capture_output=True, text=True, timeout=2)
-        data = json.loads(r.stdout)
-    except Exception:
-        return None
-    for osw in data:
-        if not osw.get("is_focused"):
-            continue
-        for tab in osw.get("tabs", []):
-            if not tab.get("is_focused"):
-                continue
-            for w in tab.get("windows", []):
-                if not w.get("is_focused"):
-                    continue
-                procs = w.get("foreground_processes") or []
-                for p in procs:
-                    lbl = label_for_argv(p.get("cmdline") or [])
-                    if lbl and lbl not in SHELLS:
-                        return lbl
-                if procs:
-                    return label_for_argv(procs[0].get("cmdline") or []) or None
-    return None
-
-
 def terminal_program(pid: int, title: str) -> str | None:
     """Что запущено в окне терминала с процессом pid (и заголовком title)."""
-    if comm(pid) == "kitty":
-        lbl = kitty_rc(pid)
-        if lbl:
-            return lbl
     # Без удалённого управления: перебираем шеллы-потомки и угадываем по заголовку.
     cands = []          # (label, idle, cwd)
     for c in children(pid):

@@ -1,0 +1,24 @@
+/* Zen: the sidebar that slides out in compact mode is see-through too.
+ * Zen paints it as .zen-toolbar-background: an opaque #131313 (light: #e9e9e9)
+ * base, and over it ::before / ::after in the workspace's theme colour,
+ * cross-faded through --zen-background-opacity when the colour changes. The
+ * window's transparency touches none of it. Here the base goes clear and both
+ * colour layers are scaled down to a wash. The panel slides over the page,
+ * and Gecko's backdrop-filter does not blur the page under it (the page is
+ * drawn by another process), so the wash has to be dense enough for page text
+ * not to read through the tabs. --zen-glass-sidebar is its opacity. The
+ * desktop behind the window shows through; niri blurs that part. */
+:root {
+    --zen-glass-sidebar: 0.75;
+}
+
+:root[zen-compact-mode="true"] .zen-toolbar-background {
+    background: transparent !important;
+
+    &::after {
+        opacity: calc(var(--zen-background-opacity) * var(--zen-glass-sidebar)) !important;
+    }
+    &::before {
+        opacity: calc((1 - var(--zen-background-opacity)) * var(--zen-glass-sidebar)) !important;
+    }
+}

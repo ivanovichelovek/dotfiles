@@ -1,0 +1,14 @@
+[Unit]
+Description=StayFree (background, via niri bridge)
+PartOf=graphical-session.target
+After=graphical-session.target stayfree-niri-bridge.service
+Wants=stayfree-niri-bridge.service
+
+[Service]
+ExecStart=%h/.local/bin/stayfree-niri --no-gui
+# Выход через трей — не перезапускать; падение — перезапустить.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

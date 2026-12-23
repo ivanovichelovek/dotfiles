@@ -10,4 +10,4 @@ Actions=fixNames;
 Name=Repair legacy-codepage names
 Name[ru]=Починить имена в старой кодировке
 Icon=edit-rename
-Exec=kitty --hold -e fix-legacy-names %F
+Exec=ghostty --wait-after-command=true -e fix-legacy-names %F

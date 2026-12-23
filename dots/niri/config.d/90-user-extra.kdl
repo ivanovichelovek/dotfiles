@@ -35,10 +35,17 @@ window-rule {
     match app-id=r#"^zen(-browser)?$"#
     open-on-workspace "web"
     open-maximized true
+    // Zen draws its own UI see-through (dots/zen/user.js); what shows
+    // through is blurred, frosted glass rather than the bare wallpaper.
+    background-effect {
+        blur true
+    }
 }
 
-// chat (telegram) — official client; app-id from org.telegram.desktop.desktop
+// chat — AyuGram (the glass build, pkgs/ayugram-glass; app-id from
+// com.ayugram.desktop.desktop), and the official client should it run.
 window-rule {
+    match app-id=r#"^com\.ayugram\.desktop$"#
     match app-id="org.telegram.desktop"
     open-on-workspace "chat"
     open-maximized true
@@ -102,18 +109,18 @@ binds {
     Mod+Shift+W repeat=false hotkey-overlay-title="Column: tabs on/off" { toggle-column-tabbed-display; }
 
     // Focus mode: remove gaps, corner radius and hide the shell bar.
-    Mod+Shift+F repeat=false hotkey-overlay-title="Focus mode" { spawn "/home/ivanc/.local/bin/niri-toggle-gaps"; }
+    Mod+Shift+F repeat=false hotkey-overlay-title="Focus mode" { spawn-sh r#"exec "$HOME/.local/bin/niri-toggle-gaps""#; }
 
     // Stacking mode (idea from hyprstack-shell): every window on this
     // workspace floats free and may overlap; press again and the original
     // columns come back. All windows move in one animation. Mod+A still flips
     // a single window. New windows on a stacked workspace open floating —
     // that is `niri-stack-toggle --watch` in 50-startup.kdl.
-    Mod+Shift+A repeat=false hotkey-overlay-title="Workspace: tiling / stacking" { spawn "/home/ivanc/.local/bin/niri-stack-toggle"; }
+    Mod+Shift+A repeat=false hotkey-overlay-title="Workspace: tiling / stacking" { spawn-sh r#"exec "$HOME/.local/bin/niri-stack-toggle""#; }
 
     // Flip the focused output 180° (and back) — open the lid flat and let
     // someone across the table read the screen the right way up.
-    Mod+Ctrl+Shift+Alt+F repeat=false hotkey-overlay-title="Flip screen 180°" { spawn "/home/ivanc/.local/bin/niri-flip-screen"; }
+    Mod+Ctrl+Shift+Alt+F repeat=false hotkey-overlay-title="Flip screen 180°" { spawn-sh r#"exec "$HOME/.local/bin/niri-flip-screen""#; }
 
     // Download a random wallpaper and preview it before keeping it.
     // Saves to ~/random_wallpaper only when you press Save; Delete throws the
@@ -140,16 +147,6 @@ binds {
     // own. This is how you say "go back to following the calendar".
     Ctrl+Alt+A repeat=false hotkey-overlay-title="Wallpaper: follow the calendar" { spawn "/usr/bin/random-wallpaper" "--auto-toggle"; }
 
-    // Add an event to Google Calendar: a small form that closes once the
-    // event is saved (Esc closes it without saving). Own OAuth client, not
-    // noctalia's — setup is in the header of bin/gcal-add.
-    Ctrl+Alt+C repeat=false hotkey-overlay-title="Google Calendar: new event" { spawn "/home/ivanc/.local/bin/gcal-add"; }
-}
-
-// The event form is a dialog, not a workspace citizen: float it, centred.
-window-rule {
-    match app-id="dev.ivanc.GcalAdd"
-    open-floating true
 }
 
 // The random wallpaper reel opens in the tiling grid like any other app —
@@ -188,4 +185,19 @@ output "DP-1" {
 
 output "HDMI-A-1" {
     position x=4480 y=0
+}
+
+// Telegram, see-through. lib_ui already gives its window an alpha channel on
+// Wayland; the noctalia-clear theme (bin/noctalia-telegram-theme) fills the
+// panels with translucent colours and leaves the text opaque, so only the
+// background shows the desktop — blurred here. No window-wide opacity: that
+// would fade the text too. (For the other themes, "opacity 0.9" here.)
+window-rule {
+    match app-id=r#"^org\.telegram\.desktop$"#
+    // AyuGram built with pkgs/ayugram-glass, whose chat area goes
+    // see-through too with the same theme.
+    match app-id=r#"^com\.ayugram\.desktop$"#
+    background-effect {
+        blur true
+    }
 }

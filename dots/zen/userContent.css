@@ -1,0 +1,18 @@
+/* Zen: the page's own ground becomes frosted glass — the blurred desktop
+ * (niri) behind a translucent wash of the page's colour scheme — instead of
+ * a solid fill. Canvas is that scheme's background colour: dark on a dark
+ * page, light on a light one, so text keeps the contrast it was made for.
+ * 72% wash; lower it to see more of the desktop. Only the ground changes;
+ * cards, inputs and menus a page draws keep their own colour. */
+@-moz-document regexp("^(https?|file):.*") {
+    html {
+        background-color: color-mix(in srgb, Canvas 72%, transparent) !important;
+        background-image: none !important;
+    }
+    body,
+    body > div:only-child,
+    #main, #app, #root, #__next {
+        background-color: transparent !important;
+        background-image: none !important;
+    }
+}

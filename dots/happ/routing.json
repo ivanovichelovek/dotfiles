@@ -34,7 +34,7 @@
             "lastUpdated": 1779880943,
             "timeLoadGeoIp": 1779880962,
             "timeLoadGeoSite": 1779880963,
-            "locationAssetPath": "/home/ivanc/.local/share/Happ/routing/HiroVPN v2",
+            "locationAssetPath": "@HOME@/.local/share/Happ/routing/HiroVPN v2",
             "geoFilesError": 0,
             "lastGeoIpString": "27.05.2026 14:22:42, size: 18.32 Mb",
             "lastGeoSiteString": "27.05.2026 14:22:43, size: 7.47 Kb"

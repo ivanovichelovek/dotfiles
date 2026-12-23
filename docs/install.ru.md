@@ -16,7 +16,7 @@
 sudo pacman -Syu --needed git base-devel
 git clone https://github.com/ivanovichelovek/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-sudo ./install/bootstrap.sh
+./dotfiles install
 ```
 
 Если репозиторий уже есть, начните с `cd ~/dotfiles`. Выберите пользователя, под которым будете работать. Установщик может предложить сменить оболочку на Fish и включить службы сети, Bluetooth и клавиатуры.
@@ -30,13 +30,13 @@ sudo ./install/bootstrap.sh
 | Сохранить текущий экран входа | `--skip-greeter` |
 | Выбрать другой экран входа | `--greeter regreet` или `--greeter tuigreet` |
 | Пропустить подключение пользовательских конфигов | `--skip-link` |
-| Пропустить yay, Darkly и Happ | `--skip-aur` |
+| Пропустить yay и пакеты AUR, включая Noctalia | `--skip-aur` |
 | Не скачивать коллекцию обоев | `--skip-wallpapers` |
 | Установить Neovim и подключить LVim | `--with-nvim` |
 | Заранее выбрать пользователя | `--user имя` |
 | Подтвердить обычные шаги | `--yes` |
 
-`--skip-aur` оставляет отдельные шаги для Noctalia, Yandex Music, Zen и AyuGram Glass. У AyuGram свой рецепт на основе AUR. Флаг `--skip-wallpapers` касается только [коллекции обоев](https://github.com/ivanovichelovek/niri-wallpapers). RandomWallpaper устанавливается при настройке Niri.
+С флагом `--skip-aur` панель Noctalia не устанавливается. Её можно добавить позже командой `dotfiles install noctalia`. Экран входа `noctalia-greeter` устанавливается из Arch отдельно. Для Yandex Music, Zen и AyuGram Glass остаются отдельные шаги. У AyuGram свой рецепт на основе AUR. Флаг `--skip-wallpapers` касается только [коллекции обоев](https://github.com/ivanovichelovek/niri-wallpapers). RandomWallpaper устанавливается при настройке Niri.
 
 Neovim по умолчанию выключен даже с `--yes`. Драйвер NVIDIA требует отдельного подтверждения. Все параметры можно посмотреть через `./install/bootstrap.sh --help`.
 
@@ -59,4 +59,6 @@ Neovim по умолчанию выключен даже с `--yes`. Драйв�
 3. В сеансе Niri нажмите `Super+Return` для запуска Ghostty и `Super+Space` для открытия меню. Если панель не появилась, проверьте `niri msg layers` и [журнал Noctalia](../dots/noctalia/plugins/README.md).
 4. Если выбрали экран входа Noctalia, выполните `noctalia msg greeter-sync` в графическом сеансе, чтобы применить обои и цвета.
 
-Если домашний каталог отличается от `/home/ivanc`, установщик меняет абсолютные пути в файлах репозитория. Проверьте `git diff` перед коммитом, чтобы случайно не включить пути с конкретного компьютера.
+Установщик подставляет домашний каталог при создании пользовательских копий. [Как выбрать модуль и изменить список программ](modules.ru.md).
+
+При установке Steam нужны также 32-битные библиотеки Vulkan. Для AMD и Intel установщик выбирает соответствующие драйверы Mesa. В виртуальной машине без распознанной видеокарты используется программный рендеринг. Драйвер NVIDIA и его 32-битные библиотеки устанавливаются после подтверждения.

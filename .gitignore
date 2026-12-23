@@ -31,3 +31,9 @@ dots/niri/config.d/05-local-output.kdl
 /.claude/
 /.codex/
 /skills-lock.json
+
+# Local Fish wrapper with machine-specific proxy settings
+/dots/fish/functions/claude.fish
+
+# Local package selections
+/install/packages/*.local

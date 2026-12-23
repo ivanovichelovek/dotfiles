@@ -1,0 +1,34 @@
+{
+  "inline asm (extended)": {
+    "prefix": "asm",
+    "description": "GCC extended asm: outputs / inputs / clobbers",
+    "body": [
+      "__asm__ volatile(",
+      "    \"${1:mov %1, %0}\"",
+      "    : \"=r\"(${2:out})",
+      "    : \"r\"(${3:in})",
+      "    : ${4:\"memory\"});"
+    ]
+  },
+  "raw syscall via inline asm": {
+    "prefix": "rawsyscall",
+    "description": "syscall без libc: rax=номер, rdi/rsi/rdx — аргументы",
+    "body": [
+      "long ret;",
+      "__asm__ volatile(\"syscall\"",
+      "                 : \"=a\"(ret)",
+      "                 : \"a\"(${1:1}), \"D\"(${2:arg1}), \"S\"(${3:arg2}), \"d\"(${4:arg3})",
+      "                 : \"rcx\", \"r11\", \"memory\");"
+    ]
+  },
+  "check syscall result": {
+    "prefix": "chk",
+    "description": "if (x == -1) { perror; exit }",
+    "body": [
+      "if (${1:ret} == -1) {",
+      "    perror(\"${2:call}\");",
+      "    exit(EXIT_FAILURE);",
+      "}"
+    ]
+  }
+}

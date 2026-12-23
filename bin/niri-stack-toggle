@@ -19,7 +19,7 @@ What is remembered (in $XDG_RUNTIME_DIR, so it lasts the session):
     memory wins.
 
 Windows that were already floating before the switch (picture-in-picture, the
-gcal-add form, anything floated with Mod+A) are left alone and stay floating
+anything floated with Mod+A) are left alone and stay floating
 when the workspace goes back to tiling.
 
     niri-stack-toggle           toggle the focused workspace

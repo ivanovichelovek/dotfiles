@@ -52,7 +52,7 @@ binds {
     Mod+Alt+L allow-when-locked=true hotkey-overlay-title="Lock the Screen" { spawn "noctalia" "msg" "session" "lock"; }
 
     // Lock, then suspend (wrapper script also restarts wlsunset on resume).
-    Mod+Alt+Shift+L allow-when-locked=true hotkey-overlay-title="Lock, then Suspend" { spawn "/home/ivanc/.local/bin/lock-and-suspend"; }
+    Mod+Alt+Shift+L allow-when-locked=true hotkey-overlay-title="Lock, then Suspend" { spawn-sh r#"exec "$HOME/.local/bin/lock-and-suspend""#; }
 
     // Region screenshot.
     Mod+Shift+S hotkey-overlay-title="Screenshot: Select a Region" { spawn "noctalia" "msg" "screenshot-region"; }
@@ -126,7 +126,7 @@ binds {
     // window rule instead. allow-inhibiting=false so it still fires on windows
     // that grab the keyboard (scrcpy forwards shortcuts to the phone).
     Mod+O allow-inhibiting=false hotkey-overlay-title="Pin Window at Full Opacity" {
-        spawn "/home/ivanc/.local/bin/niri-pin-window"
+        spawn-sh r#"exec "$HOME/.local/bin/niri-pin-window""#
     }
 
     // Switch focus between tiling and floating layers.

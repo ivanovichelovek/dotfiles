@@ -1,0 +1,8 @@
+[Unit]
+Description=ActivityWatch local server
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/lib/activitywatch-niri/activitywatch/aw-server/aw-server
+Restart=always
+RestartSec=5

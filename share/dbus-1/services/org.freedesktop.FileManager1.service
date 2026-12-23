@@ -1,3 +1,3 @@
 [D-BUS Service]
 Name=org.freedesktop.FileManager1
-Exec=/home/ivanc/.local/bin/filemanager1-dispatch
+Exec=/bin/sh -c 'exec "$HOME/.local/bin/filemanager1-dispatch"'

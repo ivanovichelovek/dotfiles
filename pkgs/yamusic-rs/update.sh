@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 cp PKGBUILD "$work/"
 cd "$work"
 export BUILDDIR=$work PKGDEST=$work SRCDEST=$work TMPDIR=$work
-curl -fsSL --retry 3 --max-time 60 https://api.github.com/repos/SpolzerMod/yamusic-rs/releases/latest -o release.json
+if curl -fsSL --retry 3 --max-time 60 https://api.github.com/repos/SpolzerMod/yamusic-rs/releases/latest -o release.json; then
 python3 - <<'PY'
 import json, re
 from pathlib import Path
@@ -27,6 +27,13 @@ for arch, deb in [("x86_64", "amd64"), ("aarch64", "arm64")]:
     recipe = re.sub(r"(?m)^" + key + "=.*", key + "=(" + digest[7:] + ")", recipe)
 p.write_text(recipe)
 PY
+elif [[ ${1:-} == --build-local ]]; then
+    # A fresh install may use the pinned release. Never downgrade on update.
+    echo "GitHub API unavailable. Installing the pinned release with its checked-in SHA-256." >&2
+else
+    echo "Cannot determine the latest Yandex Music release." >&2
+    exit 1
+fi
 package=$(makepkg --packagelist)
 [[ $package == "$work"/yamusic-rs-bin-*.pkg.tar.zst ]]
 echo "${package##*/}"

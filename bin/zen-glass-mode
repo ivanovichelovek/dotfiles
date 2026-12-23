@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Decide whether Zen Glass draws pages dark (light text) or light (dark text)
+# from the current wallpaper's mean brightness — the same measure and threshold
+# as noctalia-telegram-theme — and write it where zen-glass-host reads it.
+# A noctalia hook; also usable by hand: zen-glass-mode [dark|light].
+set -euo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/zen-glass"
+mkdir -p "$state"
+
+mode="${1:-}"
+if [ -z "$mode" ]; then
+    wallpaper="$(noctalia msg wallpaper-get 2>/dev/null | tail -n1)"
+    [ -n "$wallpaper" ] && [ -f "$wallpaper" ] || { echo "no wallpaper" >&2; exit 1; }
+    brightness="$(magick "$wallpaper" -colorspace Gray -resize '64x64!' \
+        -format '%[fx:mean]' info:)"
+    if awk -v b="$brightness" -v t="${ZEN_GLASS_THRESHOLD:-0.58}" 'BEGIN { exit !(b > t) }'; then
+        mode=light
+    else
+        mode=dark
+    fi
+    echo "wallpaper brightness $brightness: $mode"
+fi
+case "$mode" in dark|light) ;; *) echo "mode must be dark or light" >&2; exit 2 ;; esac
+
+# Written atomically so the host never reads half a file.
+printf '%s\n' "$mode" >"$state/mode.tmp"
+mv "$state/mode.tmp" "$state/mode"

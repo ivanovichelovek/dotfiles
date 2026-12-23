@@ -1,0 +1,16 @@
+[Unit]
+Description=ActivityWatch keyboard and mouse counters
+PartOf=graphical-session.target
+Wants=activitywatch-local.service
+After=activitywatch-local.service
+
+[Service]
+ExecStart=/usr/bin/python -I -B %h/.local/lib/activitywatch-niri/counts.py
+Restart=always
+RestartSec=10
+LimitCORE=0
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+
+[Install]
+WantedBy=graphical-session.target

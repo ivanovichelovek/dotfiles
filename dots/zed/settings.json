@@ -1,0 +1,87 @@
+{
+  "project_panel": {
+    "dock": "left"
+  },
+  "cli_default_open_behavior": "existing_window",
+  "telemetry": {
+    "diagnostics": false,
+    "metrics": false,
+    "anthropic_retention": false
+  },
+  "session": {},
+  "vim_mode": true,
+  "base_keymap": "VSCode",
+  "icon_theme": "Zed (Default)",
+  "ui_font_size": 16,
+  "buffer_font_size": 15,
+  "tab_size": 2,
+  "hard_tabs": false,
+  "theme": {
+    "mode": "dark",
+    "light": "Noctalia Light Transparent",
+    "dark": "Noctalia Dark Transparent"
+  },
+  "which_key": {
+    "enabled": true,
+    "delay_ms": 200
+  },
+  "auto_install_extensions": {
+    "assembly": true,
+    "make": true
+  },
+  "inlay_hints": {
+    "enabled": true,
+    "show_type_hints": true,
+    "show_parameter_hints": true,
+    "show_other_hints": true
+  },
+  "languages": {
+    "Typst": {
+      "soft_wrap": "none"
+    },
+    "C++": {
+      "format_on_save": "on",
+      "formatter": "language_server",
+      "use_on_type_format": false
+    },
+    "C": {
+      "format_on_save": "on",
+      "formatter": "language_server",
+      "use_on_type_format": false
+    },
+    "Assembly": {
+      "tab_size": 8,
+      "hard_tabs": true,
+      "format_on_save": "off",
+      "wrap_guides": [
+        80
+      ]
+    }
+  },
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "path": "clangd",
+        "arguments": [
+          "--clang-tidy",
+          "--background-index",
+          "--header-insertion=never",
+          "--completion-style=detailed"
+        ]
+      }
+    },
+    "tinymist": {
+      "settings": {
+        "formatterMode": "typstyle",
+        "exportPdf": "onSave"
+      },
+      "initialization_options": {
+        "preview": {
+          "background": {
+            "enabled": true
+          }
+        }
+      }
+    }
+  }
+}

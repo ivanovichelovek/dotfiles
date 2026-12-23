@@ -10,6 +10,9 @@
 set -euo pipefail
 
 target=/etc/greetd/wallpaper
+# Only regreet uses that file; with noctalia-greeter it does not exist (the
+# shell's own [shell.greeter_sync] does this job), and cp would fail the hook.
+[ -w "$target" ] || exit 0
 
 wallpaper="$(noctalia msg wallpaper-get 2>/dev/null | tail -n1)"
 [ -n "$wallpaper" ] && [ -f "$wallpaper" ] || exit 0

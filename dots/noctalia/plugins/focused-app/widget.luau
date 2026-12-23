@@ -1,6 +1,6 @@
 -- Renders $XDG_RUNTIME_DIR/focused-app.json, written by ~/.local/bin/focused-app-watch:
 -- { label = program name, app_id = niri app id, title = window title }.
--- Polling a tmpfs file is cheap and keeps all the /proc and kitty logic in Python.
+-- Polling a tmpfs file is cheap and keeps all the /proc and terminal logic in Python.
 
 local MAX_CHARS = 40
 local path = (noctalia.getenv("XDG_RUNTIME_DIR") or "/run/user/1000") .. "/focused-app.json"

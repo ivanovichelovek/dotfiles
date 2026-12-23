@@ -1,0 +1,377 @@
+[
+  {
+    "label": "Typst: Build PDF",
+    "command": "sh",
+    "args": [
+      "-c",
+      "typst compile --root \"$ZED_WORKTREE_ROOT\" \"$ZED_FILE\" \"${ZED_DIRNAME}/${ZED_STEM}.pdf\" && zathura \"${ZED_DIRNAME}/${ZED_STEM}.pdf\" &"
+    ],
+    "reveal": "always"
+  },
+  {
+    "label": "Typst: Watch (zathura)",
+    "command": "bash",
+    "args": [
+      "@HOME@/.config/zed/scripts/typst-watch.sh",
+      "$ZED_WORKTREE_ROOT",
+      "$ZED_FILE",
+      "${ZED_DIRNAME}/${ZED_STEM}.pdf"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "Typst: Stop Watch",
+    "command": "pkill",
+    "args": [
+      "-f",
+      "typst watch.*${ZED_STEM}"
+    ],
+    "reveal": "no_focus"
+  },
+  {
+    "label": "Typst: Browser Preview",
+    "command": "xdg-open",
+    "args": [
+      "http://127.0.0.1:23635"
+    ],
+    "reveal": "no_focus"
+  },
+  {
+    "label": "CP: Test current file",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "test",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CP: Run interactively",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "run",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "CP: New test",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "new",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "hide": "on_success",
+    "reveal": "always"
+  },
+  {
+    "label": "CP: Edit tests",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "edit",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "hide": "on_success",
+    "reveal": "always"
+  },
+  {
+    "label": "CP: Accept output as expected",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "accept",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CP: Stress test",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "stress",
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CP: Listen (Competitive Companion)",
+    "command": "@HOME@/.config/zed/scripts/cph.py",
+    "args": [
+      "listen",
+      "$ZED_DIRNAME"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Run: Current file",
+    "command": "@HOME@/.config/zed/scripts/run-current.sh",
+    "args": [
+      "$ZED_LANGUAGE",
+      "$ZED_FILE",
+      "$ZED_STEM"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CPP: Google Test",
+    "command": "@HOME@/.config/zed/scripts/gtest-run.sh",
+    "args": [
+      "$ZED_FILE"
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CPP: Run with Google Benchmark",
+    "command": "sh",
+    "args": [
+      "-c",
+      "clang++ -o \"$ZED_STEM\" \"$ZED_FILE\" -std=c++23 -O0 -lbenchmark -lpthread && \"./$ZED_STEM\""
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "CPP: Run with Botan",
+    "command": "sh",
+    "args": [
+      "-c",
+      "clang++ -o \"$ZED_STEM\" \"$ZED_FILE\" -std=c++23 -O0 -lbenchmark -lpthread -lbotan-3 && \"./$ZED_STEM\""
+    ],
+    "cwd": "$ZED_DIRNAME",
+    "reveal": "always"
+  },
+  {
+    "label": "C/C++: Format with project clang-format",
+    "command": "bash",
+    "args": [
+      "@HOME@/.config/zed/scripts/find-clang-format.sh",
+      "$ZED_FILE"
+    ],
+    "reveal": "no_focus"
+  },
+  {
+    "label": "Asm: C/C++ → asm (Intel, -O2)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "asm",
+      "$ZED_FILE",
+      "intel",
+      "2"
+    ],
+    "reveal": "no_focus",
+    "hide": "on_success"
+  },
+  {
+    "label": "Asm: C/C++ → asm (AT&T, -O2)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "asm",
+      "$ZED_FILE",
+      "att",
+      "2"
+    ],
+    "reveal": "no_focus",
+    "hide": "on_success"
+  },
+  {
+    "label": "Asm: C/C++ → asm (Intel, -O0)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "asm",
+      "$ZED_FILE",
+      "intel",
+      "0"
+    ],
+    "reveal": "no_focus",
+    "hide": "on_success"
+  },
+  {
+    "label": "Asm: Disassemble (objdump, Intel)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "disasm",
+      "$ZED_FILE",
+      "intel"
+    ],
+    "reveal": "always"
+  },
+  {
+    "label": "Asm: Disassemble (objdump, AT&T)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "disasm",
+      "$ZED_FILE",
+      "att"
+    ],
+    "reveal": "always"
+  },
+  {
+    "label": "ELF: Inspect (readelf / nm / ldd)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "elf",
+      "$ZED_FILE"
+    ],
+    "reveal": "always"
+  },
+  {
+    "label": "LL: Build & Run (C/C++/asm)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "run",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "LL: Run with ASan+UBSan",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "sanitize",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "LL: strace",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "strace",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "LL: ltrace",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "ltrace",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "LL: valgrind memcheck",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "valgrind",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "GDB: TUI (regs + src)",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "gdb",
+      "$ZED_FILE"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "GDB: pwndbg",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "gdb",
+      "$ZED_FILE",
+      "pwndbg"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "GDB: gef",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "gdb",
+      "$ZED_FILE",
+      "gef"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "Man: selected word",
+    "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+    "args": [
+      "man",
+      "${ZED_SELECTED_TEXT:__ask__}"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always"
+  },
+  {
+    "label": "Web: open URL / search (Zen, niri tab)",
+    "command": "@HOME@/.config/zed/scripts/w3m-open.sh",
+    "args": [
+      "$ZED_FILE",
+      "$ZED_ROW",
+      "$ZED_COLUMN",
+      "${ZED_SELECTED_TEXT:__none__}",
+      "zen"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always",
+    "reveal_target": "center",
+    "show_command": false,
+    "show_summary": false,
+    "hide": "always"
+  },
+  {
+    "label": "Web: open URL / search (w3m)",
+    "command": "@HOME@/.config/zed/scripts/w3m-open.sh",
+    "args": [
+      "$ZED_FILE",
+      "$ZED_ROW",
+      "$ZED_COLUMN",
+      "${ZED_SELECTED_TEXT:__none__}"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always",
+    "reveal_target": "center",
+    "show_command": false,
+    "show_summary": false,
+    "hide": "always"
+  },
+  {
+    "label": "Web: cppreference search (w3m)",
+    "command": "@HOME@/.config/zed/scripts/w3m-open.sh",
+    "args": [
+      "$ZED_FILE",
+      "$ZED_ROW",
+      "$ZED_COLUMN",
+      "${ZED_SELECTED_TEXT:__none__}",
+      "cpp"
+    ],
+    "use_new_terminal": true,
+    "reveal": "always",
+    "reveal_target": "center",
+    "show_command": false,
+    "show_summary": false,
+    "hide": "always"
+  },
+  {
+    "label": "Help: Keybind cheatsheet",
+    "command": "@HOME@/.config/zed/scripts/binds-cheatsheet.py",
+    "reveal": "never",
+    "hide": "always"
+  }
+]

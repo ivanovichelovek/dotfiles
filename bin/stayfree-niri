@@ -1,0 +1,4 @@
+#!/bin/bash
+# Запуск StayFree с поддельными xprop/xwininfo (см. stayfree-niri-bridge).
+export PATH="$HOME/.local/lib/stayfree-niri/shim:$PATH"
+exec /usr/bin/python3 "$HOME/.local/lib/stayfree-niri/supervise.py" "$@"

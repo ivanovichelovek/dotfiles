@@ -1,0 +1,15 @@
+[Unit]
+Description=ActivityWatch window and idle tracking for niri
+PartOf=graphical-session.target
+Wants=activitywatch-local.service
+After=activitywatch-local.service
+
+[Service]
+ExecCondition=/usr/bin/niri --version
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=/usr/bin/python %h/.local/lib/activitywatch-niri/tracker.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

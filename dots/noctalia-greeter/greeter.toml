@@ -1,0 +1,31 @@
+# noctalia-greeter: the declarative half of its config. Installed (not
+# symlinked — the greeter account cannot read ~) as
+# /var/lib/noctalia-greeter/greeter.toml by install/bootstrap.sh.
+#
+# Wallpaper, palette, font and corner radius are deliberately NOT set here:
+# Noctalia's greeter sync ([shell.greeter_sync] auto_sync in
+# dots/noctalia/settings.toml) writes them to sync.toml on every wallpaper or
+# palette change, and anything set in this file would override it. What is
+# left is layout, so the login screen reads like the lock screen (Mod+Alt+L)
+# instead of a separate product.
+
+[session]
+default = "Niri"
+
+[user]
+# Straight to the password field, as on the lock screen. Esc goes back to the
+# user list.
+default = "@USER@"
+
+[appearance]
+# Pinned, so a scheme once picked on the login screen (remembered in sync.toml)
+# cannot shadow the synced one.
+scheme = "Synced"
+theme_mode = "dark"
+hide_logo = true
+scheme_selector_position = "hidden"
+
+[keyboard]
+# Same as niri (config.d/10-input-and-cursor.kdl).
+layout = "us,ru"
+options = "grp:caps_toggle"

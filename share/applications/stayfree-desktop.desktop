@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=StayFree
+Exec="@HOME@/.local/bin/stayfree-niri" %U
+Terminal=false
+Type=Application
+Icon=stayfree-desktop
+StartupWMClass=StayFree
+X-AppImage-Version=3.4.0
+Comment=Analytics to help you understand and control your pc usage, leading to less distractions and enhanced productivity
+MimeType=x-scheme-handler/stayfree-desktop;
+Categories=Utility;

@@ -44,7 +44,7 @@ spawn-at-startup "/usr/bin/random-wallpaper" "--auto"
 // Stacking mode (Mod+Shift+A): float windows that open on, or are moved to,
 // a workspace switched to stacking. Without it the toggle still works, new
 // windows just open tiled there.
-spawn-at-startup "/home/ivanc/.local/bin/niri-stack-toggle" "--watch"
+spawn-sh-at-startup r#"exec "$HOME/.local/bin/niri-stack-toggle" --watch"#
 
 // Polkit authentication agent — needed for GUI sudo prompts (software install,
 // disk mount, etc.).

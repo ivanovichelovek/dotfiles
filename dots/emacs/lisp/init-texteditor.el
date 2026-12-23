@@ -5,7 +5,7 @@
 ;; effect (a window with the build output, errors jump to source with
 ;; `next-error'/`C-x `'), without needing a terminal emulator package.
 
-(defvar ic-texteditor-root "/home/ivanc/GitHub/my-config/texteditor")
+(defvar ic-texteditor-root (expand-file-name "~/GitHub/my-config/texteditor"))
 
 (defun ic-texteditor--compile (cmd)
   (let ((default-directory ic-texteditor-root))

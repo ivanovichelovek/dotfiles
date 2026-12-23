@@ -1,0 +1,83 @@
+{
+  "_start program (exit syscall)": {
+    "prefix": "start",
+    "description": "GAS AT&T: голый _start без libc, выход через SYS_exit",
+    "body": [
+      "\t.globl\t_start",
+      "\t.text",
+      "_start:",
+      "\t$0",
+      "",
+      "\tmov\t\\$60, %eax\t\t# SYS_exit",
+      "\txor\t%edi, %edi\t\t# status = 0",
+      "\tsyscall"
+    ]
+  },
+  "main with libc": {
+    "prefix": "main",
+    "description": "GAS AT&T: main с выровненным стеком, вызов из libc",
+    "body": [
+      "\t.globl\tmain",
+      "\t.text",
+      "main:",
+      "\tpush\t%rbp",
+      "\tmov\t%rsp, %rbp",
+      "\t$0",
+      "\txor\t%eax, %eax",
+      "\tpop\t%rbp",
+      "\tret"
+    ]
+  },
+  "function (SysV prologue/epilogue)": {
+    "prefix": "func",
+    "description": "Функция с фреймом: rbp, место под локальные",
+    "body": [
+      "\t.globl\t${1:name}",
+      "\t.type\t${1:name}, @function",
+      "${1:name}:",
+      "\tpush\t%rbp",
+      "\tmov\t%rsp, %rbp",
+      "\tsub\t\\$${2:16}, %rsp",
+      "\t$0",
+      "\tleave",
+      "\tret"
+    ]
+  },
+  "write(fd, buf, len) syscall": {
+    "prefix": "write",
+    "description": "SYS_write = 1: rdi=fd, rsi=buf, rdx=len",
+    "body": [
+      "mov\t\\$1, %eax\t\t# SYS_write",
+      "mov\t\\$${1:1}, %edi\t\t# fd",
+      "lea\t${2:msg}(%rip), %rsi\t# buf",
+      "mov\t\\$${3:len}, %edx\t\t# count",
+      "syscall",
+      "$0"
+    ]
+  },
+  "exit(status) syscall": {
+    "prefix": "exit",
+    "description": "SYS_exit = 60",
+    "body": [
+      "mov\t\\$60, %eax\t\t# SYS_exit",
+      "mov\t\\$${1:0}, %edi",
+      "syscall"
+    ]
+  },
+  "string constant with length": {
+    "prefix": "str",
+    "description": ".rodata строка + len через текущий адрес",
+    "body": [
+      "\t.section .rodata",
+      "${1:msg}:\t.ascii\t\"${2:Hello}\\n\"",
+      "\t${1:msg}_len = . - ${1:msg}"
+    ]
+  },
+  "intel syntax switch": {
+    "prefix": "intel",
+    "description": "Переключить GAS на Intel-синтаксис",
+    "body": [
+      "\t.intel_syntax noprefix"
+    ]
+  }
+}

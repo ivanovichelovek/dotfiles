@@ -11,17 +11,18 @@ Start with an existing Arch Linux installation, Git, `base-devel` and sudo acces
 ```bash
 git clone https://github.com/ivanovichelovek/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-sudo ./install/bootstrap.sh
+./dotfiles install
 ```
 
 Decline “yes for all” to choose individual steps. Use `--skip-greeter` to keep your login manager. Keep the checkout in place because apps link to it.
 
 ## Updates
 
-From `~/dotfiles`, run `./update.sh --dry-run` to review the plan, then `./update.sh all` to update the system and apps. Run both as your regular user. Use `./update.sh config` separately to pull changes to this repository.
+From `~/dotfiles`, run `./dotfiles update --dry-run` to review the plan, then `./dotfiles update all` to update the system and apps. Run both as your regular user. Use `./dotfiles update config` separately to pull changes to this repository.
 
 ## Guides in Russian
 
+- [Commands, modules and local overrides (Russian)](docs/modules.ru.md)
 - [Installation, drivers and login screen](docs/install.ru.md)
 - [Updates and troubleshooting](docs/updates.ru.md)
 - [Displays, windows and key bindings](docs/desktop.ru.md)

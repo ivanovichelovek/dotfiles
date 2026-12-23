@@ -1,0 +1,32 @@
+[
+  {
+    "label": "GDB: current file (stop at main)",
+    "adapter": "GDB",
+    "request": "launch",
+    "build": {
+      "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+      "args": [
+        "build",
+        "$ZED_FILE"
+      ]
+    },
+    "program": "@HOME@/.cache/zed-ll/current",
+    "cwd": "$ZED_DIRNAME",
+    "stopAtBeginningOfMainSubprogram": true
+  },
+  {
+    "label": "GDB: current file (stop at entry / _start)",
+    "adapter": "GDB",
+    "request": "launch",
+    "build": {
+      "command": "@HOME@/.config/zed/scripts/lowlevel.sh",
+      "args": [
+        "build",
+        "$ZED_FILE"
+      ]
+    },
+    "program": "@HOME@/.cache/zed-ll/current",
+    "cwd": "$ZED_DIRNAME",
+    "stopOnEntry": true
+  }
+]

@@ -8,7 +8,7 @@ pkgrel=1
 pkgdesc="AyuGram Desktop whose window, chat included, can be see-through (glass)"
 provides=("ayugram-desktop=$pkgver")   # glass
 conflicts=("ayugram-desktop")          # glass
-options=(!debug)  # glass
+options=(!debug !lto)  # Avoid whole-program LTO exhausting memory at link time.
 arch=("x86_64" "aarch64")
 url="https://github.com/AyuGram/AyuGramDesktop"
 license=("GPL-3.0-or-later WITH OpenSSL-exception")

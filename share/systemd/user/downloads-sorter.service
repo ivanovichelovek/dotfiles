@@ -1,0 +1,16 @@
+[Unit]
+Description=Автосортировка папки загрузок
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/downloads-sorter
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=graphical-session.target

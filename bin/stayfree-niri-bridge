@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Мост niri → StayFree. StayFree на Linux узнаёт активное окно только через
+`xprop`/`xwininfo`, а в niri окна Wayland для X11 невидимы. Этот демон слушает
+`niri msg --json event-stream` и раскладывает в $XDG_RUNTIME_DIR/stayfree-niri/
+готовый вывод в формате xprop/xwininfo; поддельные xprop/xwininfo из
+~/.local/lib/stayfree-niri/shim просто отдают эти файлы (их подсовывает в PATH
+обёртка stayfree-niri).
+
+Имя приложения (WM_CLASS → appId в StayFree) берётся из Name в .desktop,
+чтобы совпадать со списками игнора StayFree («Firefox», «StayFree»).
+"""
+
+import configparser
+import glob
+import json
+import os
+import shutil
+import subprocess
+import time
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+OUT = os.path.join(RUNTIME, "stayfree-niri")
+WIN = os.path.join(OUT, "win")
+
+
+def desktop_index() -> dict[str, str]:
+    dirs = [os.path.expanduser("~/.local/share/applications"),
+            os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/flatpak/exports/share/applications"]
+    dirs += [os.path.join(d, "applications")
+             for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")]
+    idx: dict[str, str] = {}
+    for d in reversed(dirs):              # пользовательские перекрывают системные
+        for f in glob.glob(os.path.join(d, "**", "*.desktop"), recursive=True):
+            cp = configparser.RawConfigParser(interpolation=None, strict=False)
+            try:
+                cp.read(f, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except Exception:
+                continue
+            name = e.get("Name")
+            if not name:
+                continue
+            stem = os.path.basename(f)[:-len(".desktop")].lower()
+            idx[stem] = name
+            wm = e.get("StartupWMClass")
+            if wm:
+                idx.setdefault(wm.lower(), name)
+    return idx
+
+
+DESKTOP: dict[str, str] = {}
+DESKTOP_TS = 0.0
+
+
+def app_name(app_id: str) -> str:
+    global DESKTOP, DESKTOP_TS
+    if time.time() - DESKTOP_TS > 300:
+        DESKTOP, DESKTOP_TS = desktop_index(), time.time()
+    a = (app_id or "").lower()
+    if not a:
+        return "unknown"
+    if a in DESKTOP:
+        return DESKTOP[a]
+    last = a.rsplit(".", 1)[-1]
+    for k, v in DESKTOP.items():
+        if k.rsplit(".", 1)[-1] == last:
+            return v
+    return app_id.rsplit(".", 1)[-1].capitalize()
+
+
+def xstr(s: str) -> str:
+    # get-windows режет строку по первому '=' и ':' — заменяем похожими символами.
+    s = (s or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+    return '"' + s.replace("=", "＝") + '"'
+
+
+def write(path: str, text: str) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+windows: dict[int, dict] = {}
+focused: int | None = None
+
+
+def render_window(w: dict) -> None:
+    pid = w.get("pid")
+    if not pid or not os.path.exists(f"/proc/{pid}"):
+        pid = os.getpid()                 # get-windows читает /proc/<pid>/statm, иначе окно отбрасывается
+    name = app_name(w.get("app_id") or "")
+    write(os.path.join(WIN, f"{w['id']}.xprop"),
+          f"_NET_WM_PID(CARDINAL) = {pid}\n"
+          f"WM_CLASS(STRING) = {xstr(name)}, {xstr(name)}\n"
+          f"_NET_WM_NAME(UTF8_STRING) = {xstr(w.get('title') or '')}\n")
+    ww, wh = (w.get("layout") or {}).get("window_size") or (0, 0)
+    write(os.path.join(WIN, f"{w['id']}.xwininfo"),
+          f"  Absolute upper-left X:  0\n  Absolute upper-left Y:  0\n"
+          f"  Width: {ww}\n  Height: {wh}\n")
+
+
+def render_root() -> None:
+    write(os.path.join(OUT, "active"),
+          f"_NET_ACTIVE_WINDOW(WINDOW)\t{hex(focused or 0)}\n")
+    ids = ", ".join(hex(i) for i in windows)
+    write(os.path.join(OUT, "list"), f"_NET_CLIENT_LIST_STACKING(WINDOW): window id # {ids}\n")
+
+
+def drop_window(wid: int) -> None:
+    windows.pop(wid, None)
+    for ext in ("xprop", "xwininfo"):
+        try:
+            os.remove(os.path.join(WIN, f"{wid}.{ext}"))
+        except FileNotFoundError:
+            pass
+
+
+def handle(ev: dict) -> None:
+    global focused
+    if "WindowsChanged" in ev:
+        for wid in list(windows):
+            drop_window(wid)
+        for w in ev["WindowsChanged"]["windows"]:
+            windows[w["id"]] = w
+            render_window(w)
+            if w.get("is_focused"):
+                focused = w["id"]
+    elif "WindowOpenedOrChanged" in ev:
+        w = ev["WindowOpenedOrChanged"]["window"]
+        windows[w["id"]] = w
+        render_window(w)
+        if w.get("is_focused"):
+            focused = w["id"]
+    elif "WindowClosed" in ev:
+        wid = ev["WindowClosed"]["id"]
+        drop_window(wid)
+        if focused == wid:
+            focused = None
+    elif "WindowFocusChanged" in ev:
+        focused = ev["WindowFocusChanged"]["id"]
+    else:
+        return
+    render_root()
+
+
+def main() -> None:
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(WIN)
+    render_root()
+    proc = subprocess.Popen(["niri", "msg", "--json", "event-stream"],
+                            stdout=subprocess.PIPE, text=True)
+    for line in proc.stdout:
+        try:
+            handle(json.loads(line))
+        except (ValueError, KeyError, OSError):
+            continue
+    raise SystemExit(proc.wait() or 1)   # поток закончился — пусть systemd перезапустит
+
+
+if __name__ == "__main__":
+    main()

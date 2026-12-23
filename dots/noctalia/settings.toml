@@ -5,8 +5,8 @@ config_version = 8
 # Both events fire on a wallpaper change; the script takes a lock and the second
 # run exits immediately.
 [hooks]
-colors_changed = [ "~/.local/bin/noctalia-telegram-theme" ]
-wallpaper_changed = [ "~/.local/bin/noctalia-telegram-theme", "~/.local/bin/sync-greeter-wallpaper" ]
+colors_changed = [ "~/.local/bin/noctalia-telegram-theme", "~/.local/bin/zen-glass-mode" ]
+wallpaper_changed = [ "~/.local/bin/noctalia-telegram-theme", "~/.local/bin/sync-greeter-wallpaper", "~/.local/bin/zen-glass-mode" ]
 
 [lockscreen_widgets]
 enabled = false
@@ -52,7 +52,7 @@ widget_order = [ "lockscreen-login-box@eDP-1" ]
 #
 # Sources are where noctalia fetches plugins from. "official" and "community"
 # are its own two git repos; the path source is this repo, and bootstrap rewrites
-# it if the clone does not live at ~/niri-config.
+# it if the clone does not live at ~/dotfiles.
 enabled = [ "ivanovichelovek/run-command", "ivanovichelovek/equals-calc" ]
 
     [[plugins.source]]
@@ -72,6 +72,13 @@ enabled = [ "ivanovichelovek/run-command", "ivanovichelovek/equals-calc" ]
 
 [shell]
 telemetry_enabled = true
+
+    # Copy wallpaper, palette and font onto the login screen (noctalia-greeter)
+    # whenever they change, so it looks like the lock screen. Passwordless only
+    # with the polkit rule bootstrap.sh adds (noctalia-greeter passwordless-sync);
+    # the greeter's own layout is in dots/noctalia-greeter/greeter.toml.
+    [shell.greeter_sync]
+    auto_sync = true
 
 [theme]
 # The palette follows the wallpaper, but light/dark does not: pinned here so a
@@ -93,10 +100,10 @@ wallpaper_scheme = "m3-tonal-spot"
     community_ids = []
 
 [wallpaper.default]
-path = "/home/ivanc/Pictures/Wallpapers/konachan-398920.jpg"
+path = "@HOME@/Pictures/Wallpapers/konachan-398920.jpg"
 
 [wallpaper.last]
-path = "/home/ivanc/Pictures/Wallpapers/konachan-398920.jpg"
+path = "@HOME@/Pictures/Wallpapers/konachan-398920.jpg"
 
 [wallpaper.monitors.eDP-1]
-path = "/home/ivanc/Pictures/Wallpapers/konachan-398920.jpg"
+path = "@HOME@/Pictures/Wallpapers/konachan-398920.jpg"

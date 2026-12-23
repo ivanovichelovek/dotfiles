@@ -7,7 +7,7 @@
 # hand:
 #
 #   noctalia-telegram-theme            # rebuild the theme files
-#   noctalia-telegram-theme --restart  # rebuild and restart Telegram
+#   noctalia-telegram-theme --restart  # rebuild and restart AyuGram/Telegram
 #   noctalia-telegram-theme --phone    # rebuild and copy the Android theme
 #                                      # to a phone connected with adb
 #
@@ -23,6 +23,8 @@ template="${NOCTALIA_TG_TEMPLATE:-$config_home/noctalia/telegram/colors.tdesktop
 android_template="${NOCTALIA_TG_ANDROID_TEMPLATE:-$config_home/noctalia/telegram/colors.attheme}"
 out_file="$config_home/telegram-desktop/themes/noctalia.tdesktop-theme"
 flat_file="$config_home/telegram-desktop/themes/noctalia-flat.tdesktop-theme"
+glass_file="$config_home/telegram-desktop/themes/noctalia-glass.tdesktop-theme"
+clear_file="$config_home/telegram-desktop/themes/noctalia-clear.tdesktop-theme"
 android_file="$config_home/telegram-desktop/themes/noctalia.attheme"
 restart=0
 phone=0
@@ -38,10 +40,13 @@ two themes:
   $out_file
   $flat_file
       the same theme without the thin separators between the panels
+  $glass_file
+      the flat theme with a frosted-glass chat background: the wallpaper
+      blurred and tinted with the window colour
   $android_file
       the same palette and background for Telegram on Android
 
-  --restart   restart Telegram afterwards so the new colors take effect
+  --restart   restart AyuGram / Telegram afterwards so the new colors take effect
               (Telegram only re-reads the theme file on startup)
   --phone     copy the Android theme to the Download folder of a phone
               connected with adb; open it there with Telegram
@@ -179,6 +184,126 @@ sed -i -E 's/^(shadowFg|titleShadow): .*/\1: #00000000;/' \
     "$tmp_dir/colors.tdesktop-theme"
 pack "$flat_file"
 
+# Glass: the chat background as the desktop would look through frosted
+# glass — the wallpaper blurred and washed toward the window colour, the way
+# niri's blur shows it behind Zen. Telegram cannot make only its background
+# see-through (only the whole window, text and all, via niri), so this is the
+# look without the fade: the text stays solid.
+window_bg="$(sed -nE 's/^windowBg: (#[0-9a-fA-F]{6});.*/\1/p' "$tmp_dir/colors.tdesktop-theme")"
+mkdir -p "$tmp_dir/glass"
+cp "$tmp_dir/colors.tdesktop-theme" "$tmp_dir/glass/"
+magick "$wallpaper" -auto-orient -resize '1920x1920>' -blur 0x28 \
+    -fill "${window_bg:-#202020}" -colorize 45% \
+    -quality 85 -strip "$tmp_dir/glass/background.jpg"
+tmp_dir="$tmp_dir/glass" pack "$glass_file"
+
+# Clear: glass for AyuGram built with ~/GitHub/ayugram-glass. Telegram fills
+# every nested panel with its own background, so translucent panels stack
+# into darker bands; with that build, a theme whose windowBg is fully
+# transparent gets no panel fills at all, and the window tints itself once
+# with windowGlassTint over the desktop niri blurs. So, by the role
+# each key plays in the template:
+#   panels — transparent;
+#   hover, selection, fields, dividers — a wash of the text colour, which
+#     reads the same on any layer;
+#   what floats over the window (menus, boxes, emoji, notifications) —
+#     near-opaque, or the chat shows through it;
+#   windowGlassTint — the tint: windowBg at NOCTALIA_TG_CLEAR_ALPHA.
+# Telegram Desktop itself still stacks; there the glass theme is the one.
+mkdir -p "$tmp_dir/clear"
+python3 - "$template" "$tmp_dir/colors.tdesktop-theme" "$tmp_dir/clear/colors.tdesktop-theme" \
+    "${NOCTALIA_TG_CLEAR_ALPHA:-b3}" <<'PY'
+import re, sys
+template, rendered, dst, tint_alpha = sys.argv[1:5]
+role = dict(re.findall(r"^(\w+): \{\{colors\.(\w+)\.default\.hex\}\};", open(template).read(), re.M))
+text = open(rendered).read()
+value = dict(re.findall(r"^(\w+): (#[0-9a-fA-F]{6,8});", text, re.M))
+fg = value["windowFg"]
+# Keys whose names say "box" but that paint inside the window: the profile
+# cover and the thick section dividers under it.
+IN_WINDOW = {"boxDividerBg"}
+FLOATING = ("menu", "box", "emojiPan", "notification", "call", "mediaPlayer",
+            "historyToDown", "tooltip", "layer", "mediaview", "toast", "imageBg")
+def glass(key):
+    r = role.get(key, "")
+    if not r.startswith("surface"):
+        return None                      # text, accents, everything else
+    k = key.lower()
+    if key in ("titleBg", "titleBgActive"):
+        # the window's own title bar is outside the part the window tints:
+        # the tint itself, so it matches the rest
+        return value["windowBg"][:7] + tint_alpha
+    if key in IN_WINDOW:
+        return "#00000000"
+    if any(f.lower() in k for f in FLOATING):
+        return value[key][:7] + "ee"
+    if key == "msgInBgSelected":
+        return value["windowBg"][:7] + "dd"
+    if "ripple" in k or "selected" in k or "active" in k:
+        return fg + "29"                 # 16%
+    if "over" in k:
+        return fg + "1a"                 # 10%
+    if key == "sideBarBadgeBgMuted":
+        return value.get("dialogsUnreadBgMuted", fg)
+    if any(w in k for w in ("slider", "badge")):
+        return fg + "14"                 # 8%
+    # fields, search bars, dividers: part of the glass like everything else
+    # in the window — a pane of their own read as odd whitish patches
+    if key == "msgInBg":
+        # incoming bubbles: the window colour, mostly opaque — a pale wash
+        # left their text unreadable on a bright wallpaper
+        return value["windowBg"][:7] + "cc"
+    return "#00000000"
+def swap(m):
+    new = glass(m.group(1))
+    return f"{m.group(1)}: {new};" if new else m.group(0)
+out = re.sub(r"^(\w+): (#[0-9a-fA-F]{6,8});", swap, text, flags=re.M)
+# Keys the template leaves to their default — windowBg, so transparent here —
+# that float over the window all the same: the side menu above the chat list.
+# Found by resolving the palette's defaults against this theme
+# (resolve-palette.py next to the template).
+extra = {
+    # the tint itself: a key of its own in that build's palette, painted
+    # once by the window (windowShadowFgFallback, used before, is also the
+    # profile cover's fill, which then came out darker)
+    "windowGlassTint": value["windowBg"][:7] + tint_alpha,
+    # the side menu over the chat list
+    "mainMenuBg": value["windowBg"][:7] + "ee",
+    # the Mute / Discuss bar and the translate bar: glass too
+    "historyComposeButtonBg": "#00000000",
+    "historyComposeButtonBgOver": fg + "33",
+    "historyComposeButtonBgRipple": fg + "40",
+    # the search field, idle or typing: no pane of its own
+    "filterInputActiveBg": "#00000000",
+    "filterInputInactiveBg": "#00000000",
+    # the title's buttons, close included: the title is painted under them,
+    # so a fill of their own is a second, darker layer
+    "titleButtonBg": "#00000000",
+    "titleButtonBgActive": "#00000000",
+    "titleButtonCloseBg": "#00000000",
+    "titleButtonCloseBgActive": "#00000000",
+    # a muted folder's badge in the side bar, like a muted chat's in the list
+    "sideBarBadgeBgMuted": value.get("dialogsUnreadBgMuted", fg),
+    "titleBgActive": value["windowBg"][:7] + tint_alpha,
+}
+for key, colour in extra.items():
+    if not re.search(rf"^{key}:", out, re.M):
+        out += f"\n{key}: {colour};"
+out += "\n"
+open(dst, "w").write(out)
+PY
+cp "$tmp_dir/glass/background.jpg" "$tmp_dir/clear/background.jpg"
+python3 - "$tmp_dir/clear" "$clear_file" <<'PY'
+import os, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+tmp = dst + ".part"
+with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+    for name in ("colors.tdesktop-theme", "background.jpg"):
+        z.write(os.path.join(src, name), name)
+os.replace(tmp, dst)
+PY
+echo "wrote $clear_file"
+
 # Telegram for Android: the palette as key=#AARRGGBB lines, then the
 # background between WPS and WPE.
 if [ -f "$tmp_dir/colors.attheme" ]; then
@@ -206,14 +331,19 @@ if [ "$phone" = 1 ]; then
     fi
 fi
 
-if [ "$restart" = 1 ] && pgrep -x Telegram >/dev/null; then
-    pkill -x Telegram || true
-    for _ in $(seq 20); do
-        pgrep -x Telegram >/dev/null || break
-        sleep 0.25
+# AyuGram (the glass build, pkgs/ayugram-glass) and the official client alike,
+# whichever is running.
+if [ "$restart" = 1 ]; then
+    for client in AyuGram Telegram; do
+        pgrep -x "$client" >/dev/null || continue
+        pkill -x "$client" || true
+        for _ in $(seq 20); do
+            pgrep -x "$client" >/dev/null || break
+            sleep 0.25
+        done
+        # 9>&-: the client must not inherit the lock. Holding it for as long
+        # as it runs, it made every later rebuild bail out at the flock above.
+        setsid "$client" 9>&- >/dev/null 2>&1 &
+        echo "restarted $client"
     done
-    # 9>&-: Telegram must not inherit the lock. Holding it for as long as it
-    # runs, it made every later rebuild bail out at the flock above.
-    setsid Telegram 9>&- >/dev/null 2>&1 &
-    echo "restarted Telegram"
 fi

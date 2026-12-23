@@ -1,0 +1,1374 @@
+#!/usr/bin/env python3
+"""Автосортировка ~/Downloads.
+
+Следит за папкой загрузок и раскладывает готовые файлы и папки по категориям
+(видео/музыка/документы/игры/...). Если у нового объекта и у чего-то, что уже
+лежит в целевой папке, совпадает начало названия ("Harry Potter ..."),
+создаётся общая подпапка, и оба переезжают туда. Про архивы спрашивает через
+zenity: распаковать в папку с тем же именем (и удалить архив) или оставить.
+
+Никакого ИИ — только правила: расширения, шаблоны имён, общий префикс слов.
+
+Использование:
+  downloads-sorter            демон (так его запускает systemd)
+  downloads-sorter --once     разобрать то, что есть сейчас, и выйти
+  downloads-sorter --dry-run  показать, что было бы сделано, ничего не трогая
+  downloads-sorter undo       откатить перемещения по журналу (сервис остановить!)
+  downloads-sorter organize DIR…  сгруппировать файлы внутри уже существующих папок
+"""
+
+import argparse
+import html
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+# ─── Настройки ──────────────────────────────────────────────────────────────
+
+HOME = Path.home()
+
+
+def xdg_download_dir() -> Path:
+    try:
+        out = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True,
+                             text=True, timeout=5).stdout.strip()
+        if out and out != str(HOME):
+            return Path(out)
+    except Exception:
+        pass
+    return HOME / "Downloads"
+
+
+# Что в корне загрузок не трогаем никогда (папки приложений).
+IGNORE_NAMES = {"Telegram Desktop", "AyuGram Desktop"}
+# Подпапки загрузок, содержимое которых тоже сортируется (сами папки остаются).
+# «Telegram Desktop» и «AyuGram Desktop» сюда не входят: их файлы остаются на месте.
+EXTRA_SOURCES: list[str] = []
+
+# Сколько файл должен «молчать» (не меняться), прежде чем его можно трогать.
+SETTLE_SMALL = 10          # сек, для файлов < BIG_FILE
+SETTLE_BIG = 120           # сек, для больших (торренты/медленные закачки)
+BIG_FILE = 50 * 1024**2
+POLL = 3                   # период опроса папки, сек
+NOTIFY = True
+
+# Временные расширения незавершённых загрузок (браузеры, qBittorrent, aria2…).
+TEMP_EXT = (".part", ".crdownload", ".download", ".partial", ".tmp", ".!qb",
+            ".!ut", ".aria2", ".opdownload", ".filepart", ".unconfirmed")
+
+# Категория → папка (относительно HOME; можно переопределить --home для тестов).
+DEST = {
+    "movie":    "Videos/Movies",
+    "series":   "Videos/Series",
+    "anime":    "Videos/Anime",
+    "subs":     "Videos/Subtitles",
+    "music":    "Music",
+    "audiobook": "Audiobooks",
+    "image":    "Pictures/Downloaded",
+    "doc":      "Documents/Docs",
+    "sheet":    "Documents/Spreadsheets",
+    "slides":   "Documents/Presentations",
+    "calendar": "Documents/Calendar",
+    "keys":     "Documents/Keys",
+    "data":     "Documents/Data",
+    "torrent":  "Documents/Torrents",
+    "font":     "Documents/Fonts",
+    "other":    "Documents/Other",
+    "book":     "Books",
+    "game":     "Games",
+    "app":      "Apps",
+    "windows":  "Apps/Windows",
+    "diskimg":  "Apps/Disk images",
+    "code":     "Projects",
+    "snippet":  "Projects/Snippets",
+    "archive":  "Archives",
+}
+
+EXT = {}
+for cat, exts in {
+    "movie":    "mkv mp4 avi mov wmv flv webm m4v mpg mpeg ts m2ts mts vob 3gp ogv rmvb",
+    "subs":     "srt ass ssa sub idx vtt sup",
+    "music":    "mp3 flac wav ogg oga opus m4a aac wma alac ape aiff aif mid midi cue",
+    "audiobook": "m4b",
+    "image":    "jpg jpeg png gif webp bmp tif tiff heic heif avif svg ico raw cr2 nef arw dng psd xcf kra",
+    "doc":      "pdf doc docx odt rtf txt md tex rst pages html htm",
+    "sheet":    "xls xlsx xlsm ods csv tsv numbers",
+    "slides":   "ppt pptx odp key",
+    "book":     "epub fb2 mobi azw azw3 djvu djv cbz cbr",
+    "calendar": "ics vcs vcf",
+    "keys":     "pem key crt cer p12 pfx ovpn kdbx gpg asc pub",
+    "data":     "json xml yaml yml toml ini conf cfg log db sqlite sqlite3 sql",
+    "torrent":  "torrent",
+    "font":     "ttf otf woff woff2",
+    "app":      "appimage deb rpm flatpak flatpakref apk jar",
+    "windows":  "exe msi bat cmd reg",
+    "diskimg":  "iso img dmg vhd vdi qcow2",
+    "snippet":  "py c cpp cc cxx h hpp rs go java kt js jsx tsx sh fish lua rb php cs swift ipynb css",
+}.items():
+    for e in exts.split():
+        EXT[e] = cat
+
+ARCHIVE_RE = re.compile(
+    r"\.(tar\.(gz|bz2|xz|zst|lz4|lzma)|tgz|tbz2?|txz|tzst|tar|zip|rar|7z|gz|bz2|xz|zst|lzma|cab)$", re.I)
+TAR_RE = re.compile(r"\.(tar(\.\w+)?|tgz|tbz2?|txz|tzst)$", re.I)
+# Части многотомных архивов: name.part2.rar, name.7z.002, name.r01, name.z01
+PART_RE = re.compile(r"^(?P<base>.+?)(\.part(?P<n1>\d+)\.rar|\.(7z|zip|rar)\.(?P<n2>\d{3})|\.(r|z)(?P<n3>\d{2}))$", re.I)
+SECRET_NAME_RE = re.compile(r"(client_secret|credentials|service[-_]?account|id_rsa|id_ed25519)", re.I)
+# Пакеты Arch — это не архивы для распаковки.
+PKG_RE = re.compile(r"\.pkg\.tar\.(zst|xz|gz)$", re.I)
+
+GROUP_MARK = ".downloads-sorter-group"
+STAGING = ".downloads-sorter-staging"
+
+# ─── Разбор названий ────────────────────────────────────────────────────────
+
+EPISODE_TOK = re.compile(r"(?i)^(s\d{1,2}(e\d{1,3})?|e\d{2,3}|\d{1,2}x\d{2}|ep\d{1,3})$")
+YEAR_TOK = re.compile(r"^(19[2-9]\d|20[0-4]\d)([-–](19|20)?\d\d|-\d\d-\d\d.*)?$")
+JUNK_TOK = re.compile(
+    r"(?i)^(\d{3,4}p|4k|uhd|hdr(10)?|bdrip|brrip|bdremux|remux|bluray|blu-ray|webdl|webrip|hdrip|dvdrip|"
+    r"dvd5|dvd9|hdtv|tvrip|satrip|camrip|ts-?rip|x26[45]|h\.?26[45]|hevc|avc|xvid|divx|aac|ac3|dts|ddp?5\.1|"
+    r"flac|extended|unrated|remastered|imax|proper|repack|complete|season|сезон|серия|серии|episode|"
+    r"amzn|nf|itunes|10bit|8bit)$")
+ANIME_RE = re.compile(
+    r"(?i)^\[(?!s\d{1,2}(?:e\d{1,3})?\])[^\]]+\]|\s-\s\d{1,4}(v\d)?\s*[\[(]|\b(subsplease|erai-raws|horriblesubs|anilibria|anidub|"
+    r"animevost|judas|ember|crunchyroll|\[web-dl cr|\bcr\b)")
+SERIES_RE = re.compile(r"(?i)\bs\d{1,2}[ ._-]?e\d{1,3}\b|\bs\d{1,2}\b|\bseason\b|\bсезон|\bсерия\b|\b\d{1,2}x\d{2}\b")
+DUP_RE = re.compile(r"\s*(\(\d{1,3}\)|\s-\s*копия|\s-\s*copy|\bкопия\b)\s*$", re.I)
+
+STOP = set("the a an and of in on at to for with from by vs or & и в во на с со по к о об для от из за или".split())
+GENERIC = set("chapter part pt vol volume episode ep season book collection глава часть том серия сезон выпуск".split())
+
+
+def split_ext(name: str) -> tuple[str, str]:
+    """('Foo.tar', '.gz') → ('Foo', '.tar.gz'); учитывает двойные расширения."""
+    m = PART_RE.match(name)
+    if m:
+        name = m.group("base")
+        m2 = re.search(r"\.(rar|7z|zip)$", name, re.I)
+        if m2:
+            return name[:m2.start()], m2.group(0)
+        return name, ""
+    m = re.search(r"\.(tar\.\w+|pkg\.tar\.\w+)$", name, re.I)
+    if m:
+        return name[:m.start()], m.group(0)
+    stem, dot, ext = name.rpartition(".")
+    if dot and stem and 1 <= len(ext) <= 10 and " " not in ext:
+        return stem, "." + ext
+    return name, ""
+
+
+def ext_of(path: Path) -> str:
+    return split_ext(path.name)[1].lower().lstrip(".")
+
+
+class Tok:
+    __slots__ = ("disp", "key")
+
+    def __init__(self, disp):
+        self.disp = disp
+        self.key = disp.casefold().replace("ё", "е")
+
+    def __repr__(self):
+        return self.disp
+
+
+def title_tokens(name: str, is_file: bool) -> list[Tok]:
+    """Нормализованное «смысловое» название: без расширения, тегов качества, года, серии."""
+    s = split_ext(name)[0] if is_file else name
+    s = DUP_RE.sub("", s)
+    s = re.sub(r"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}", " ", s)          # [группа], (1), {...}
+    s = re.sub(r"(?i)web[-. ]?(dl|rip)", " webdl ", s)
+    s = re.sub(r"\s-\s\d{1,4}(v\d)?(?=\s|$)", " s00e00 ", s)       # аниме: "Show - 05"
+    s = s.replace("_", " ").replace(".", " ")
+    coarse = s.split()
+    kept = []
+    for i, t in enumerate(coarse):
+        bare = t.strip("-+")
+        if i > 0 and (YEAR_TOK.match(bare) or JUNK_TOK.match(bare) or EPISODE_TOK.match(bare)):
+            break
+        kept.append(t)
+    words = re.findall(r"[^\W\d_]+|\d+", " ".join(kept))
+    return [Tok(w) for w in words]
+
+
+def is_prefix(short: list[Tok], long: list[Tok]) -> bool:
+    return 0 < len(short) <= len(long) and all(a.key == b.key for a, b in zip(short, long))
+
+
+def common_group(a: list[Tok], b: list[Tok]) -> list[Tok] | None:
+    """Общее начало двух названий, если оно похоже на «смысл» (франшиза, предмет…)."""
+    n = 0
+    while n < min(len(a), len(b)) and a[n].key == b[n].key:
+        n += 1
+    p = a[:n]
+    while p and (p[-1].key in STOP or p[-1].key in GENERIC or p[-1].key.isdigit() or len(p[-1].key) == 1):
+        p.pop()
+    meaningful = [t for t in p if t.key not in STOP and not t.key.isdigit() and len(t.key) > 1]
+    if not meaningful:
+        return None
+    if len(meaningful) == 1 and len(meaningful[0].key) < 4:
+        return None
+    return p
+
+
+def group_name(toks: list[Tok]) -> str:
+    name = " ".join(t.disp for t in toks).strip()
+    return name[:80].strip() or "Группа"
+
+
+BOOK_ARCHIVE_RE = re.compile(r"\.(fb2|epub|txt|mobi|azw3?|djvu|rtf)\.zip$", re.I)
+BOOK_VOL_RE = re.compile(
+    r"(?i)[\s.,:;_\-–—]*(\b(том|книга|кн|часть|ч|выпуск|vol|volume|book|part|tome)\.?\s*\d+|\(\s*\d+\s*\)).*$")
+
+
+def book_series_name(name: str) -> str:
+    """«02 Изгой Проклятого Клана. Том 2.fb2.zip» → «Изгой Проклятого Клана»."""
+    s = BOOK_ARCHIVE_RE.sub("", name)
+    s = split_ext(s)[0] if s == name else s
+    s = s.replace("_", " ")
+    s = re.sub(r"^\s*\d{1,3}(\s*[.)\-–—:]\s*|\s+)", "", s)    # ведущий номер «01 », «2. »
+    s = BOOK_VOL_RE.sub("", s)
+    s = re.sub(r"[\s.,:;\-–—]+\d{1,3}([\-–]\d{1,3})?$", "", s)                # хвостовой номер «… 2»
+    s = s.strip(" .,:;-–—")
+    return s[:80].strip()
+
+
+def book_key(name: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", book_series_name(name).casefold().replace("ё", "е")))
+
+
+# ─── Классификация ──────────────────────────────────────────────────────────
+
+GAME_MARKERS = re.compile(
+    r"(?i)^(renpy|unityplayer\.dll|steam_api(64)?\.dll|nw\.dll|game\.exe|www|.*_data|engine|"
+    r".*\.rpa|.*\.pck|.*-shipping\.exe|gamelaunchhelper\.exe)$")
+PROJECT_MARKERS = {".git", "makefile", "cmakelists.txt", "package.json", "cargo.toml", "pyproject.toml",
+                   "setup.py", "go.mod", "meson.build", "build.gradle", "pom.xml", "requirements.txt",
+                   "pkgbuild", "configure.ac"}
+
+
+# ─── Аудиокниги ─────────────────────────────────────────────────────────────
+
+AUDIOBOOK_RE = re.compile(
+    r"(?i)audio\s*-?book|аудио\s*-?книг|\bчитает\b|\bчитают\b|\bнарратор|\bnarrated\b|\bread by\b|\bunabridged\b")
+AUDIOBOOK_GENRE_RE = re.compile(r"(?i)audio\s*-?book|\ba-?book\b|аудио\s*-?книг|^\(?(101|183)\)?$|^speech$|^речь$")
+AUDIOBOOK_TRACK = 10 * 60      # медианная длина трека в папке, начиная с которой это аудиокнига
+AUDIOBOOK_SINGLE = 90 * 60     # одиночный mp3 такой длины — тоже аудиокнига
+
+# MPEG Layer III: битрейты (кбит/с) и частоты
+_BR = {1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+       2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]}
+_SR = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
+_mp3_cache: dict[tuple, tuple[float | None, str]] = {}
+
+
+def _id3_genre(tag: bytes, major: int) -> str:
+    """Жанр (TCON) из тела тега ID3v2.3/2.4."""
+    i = 0
+    while major >= 3 and i + 10 <= len(tag):
+        fid, raw = tag[i:i + 4], tag[i + 4:i + 8]
+        if not fid.strip(b"\0"):
+            break
+        size = (int.from_bytes(bytes(b & 0x7F for b in raw), "big") if major == 4
+                else int.from_bytes(raw, "big"))
+        if fid == b"TCON":
+            body = tag[i + 10:i + 10 + size]
+            enc = {0: "latin-1", 1: "utf-16", 2: "utf-16-be", 3: "utf-8"}.get(body[:1][0] if body else 0, "latin-1")
+            return body[1:].decode(enc, "replace").strip("\0 ")
+        i += 10 + size
+    return ""
+
+
+def mp3_info(p: Path) -> tuple[float | None, str]:
+    """(длительность в секундах или None, жанр) — по заголовкам, без зависимостей."""
+    try:
+        st = p.stat()
+    except OSError:
+        return None, ""
+    key = (str(p), st.st_size, st.st_mtime)
+    if key in _mp3_cache:
+        return _mp3_cache[key]
+    dur, genre = None, ""
+    try:
+        with open(p, "rb") as f:
+            head = f.read(10)
+            off = 0
+            if head[:3] == b"ID3" and len(head) == 10:
+                size = int.from_bytes(bytes(b & 0x7F for b in head[6:10]), "big")
+                genre = _id3_genre(f.read(min(size, 1 << 20)), head[3])
+                off = 10 + size + (10 if head[5] & 0x10 else 0)
+            f.seek(off)
+            buf = f.read(8192)
+        for i in range(len(buf) - 4):
+            if buf[i] != 0xFF or buf[i + 1] & 0xE0 != 0xE0:
+                continue
+            ver, layer = (buf[i + 1] >> 3) & 3, (buf[i + 1] >> 1) & 3
+            bri, sri = buf[i + 2] >> 4, (buf[i + 2] >> 2) & 3
+            if ver == 1 or layer != 1 or bri in (0, 15) or sri == 3:
+                continue
+            br = _BR[1 if ver == 3 else 2][bri] * 1000
+            sr = _SR[ver][sri]
+            mono = buf[i + 3] >> 6 == 3
+            spf = 1152 if ver == 3 else 576
+            x = i + 4 + ((17 if mono else 32) if ver == 3 else (9 if mono else 17))
+            if buf[x:x + 4] in (b"Xing", b"Info") and buf[x + 7] & 1:
+                dur = int.from_bytes(buf[x + 8:x + 12], "big") * spf / sr
+            else:
+                dur = (st.st_size - off - i) * 8 / br
+            break
+    except (OSError, IndexError, KeyError):
+        pass
+    _mp3_cache[key] = (dur, genre)
+    return dur, genre
+
+
+def is_audiobook_file(p: Path, ext: str) -> bool:
+    if AUDIOBOOK_RE.search(p.name):
+        return True
+    if ext != "mp3":
+        return False
+    dur, genre = mp3_info(p)
+    return bool(AUDIOBOOK_GENRE_RE.search(genre)) or (dur or 0) >= AUDIOBOOK_SINGLE
+
+
+def file_category(p: Path) -> str:
+    name = p.name
+    if SECRET_NAME_RE.search(name):
+        return "keys"
+    if PKG_RE.search(name):
+        return "app"
+    if re.search(r"\.(fb2|epub|txt)\.zip$", name, re.I):
+        return "book"
+    ext = ext_of(p)
+    cat = EXT.get(ext)
+    if cat == "movie":
+        if ANIME_RE.search(name):
+            return "anime"
+        if SERIES_RE.search(name):
+            return "series"
+        return "movie"
+    if cat == "music" and is_audiobook_file(p, ext):
+        return "audiobook"
+    if cat:
+        return cat
+    if ARCHIVE_RE.search(name) or PART_RE.match(name):
+        return "archive"
+    return "other"
+
+
+def dir_category(d: Path) -> str:
+    sizes: dict[str, int] = {}
+    counts: dict[str, int] = {}
+    has_exe = game = project = anime = seasons = False
+    durations: list[float] = []
+    n = 0
+    for root, dirs, files in os.walk(d):
+        depth = len(Path(root).relative_to(d).parts)
+        names = {x.casefold() for x in dirs + files}
+        if depth <= 2:
+            if names & PROJECT_MARKERS:
+                project = True
+            if any(GAME_MARKERS.match(x) for x in names):
+                game = True
+            if any(re.match(r"(?i)^(season|сезон)\s*\d+|^s\d{1,2}$", x) for x in dirs):
+                seasons = True
+        for f in files:
+            if f.lower().endswith(TEMP_EXT):
+                continue
+            n += 1
+            p = Path(root) / f
+            try:
+                sz = p.stat().st_size
+            except OSError:
+                continue
+            c = file_category(p)
+            if c in ("series", "anime"):
+                c = "movie" if c == "series" else "anime"
+            if c == "anime":
+                anime = True
+                c = "movie"
+            if c == "windows" and ext_of(p) == "exe":
+                has_exe = True
+            if c in ("music", "audiobook") and ext_of(p) == "mp3" and len(durations) < 40:
+                dur = mp3_info(p)[0]
+                if dur:
+                    durations.append(dur)
+            sizes[c] = sizes.get(c, 0) + sz
+            counts[c] = counts.get(c, 0) + 1
+        if n > 20000:
+            break
+    if project:
+        return "code"
+    if game:
+        return "game"
+    if not sizes:
+        return "other"
+    top = max(sizes, key=sizes.get)
+    if top in ("music", "audiobook"):
+        audio = sizes.get("music", 0) + sizes.get("audiobook", 0)
+        if audio >= sum(sizes.values()) * 0.5 and not has_exe:
+            durations.sort()
+            if (sizes.get("audiobook", 0) >= audio * 0.3 or AUDIOBOOK_RE.search(d.name)
+                    or (durations and durations[len(durations) // 2] >= AUDIOBOOK_TRACK)):
+                return "audiobook"
+            return "music"
+    if top == "movie":
+        if anime or ANIME_RE.search(d.name):
+            return "anime"
+        if seasons or counts.get("movie", 0) >= 3 or SERIES_RE.search(d.name):
+            return "series"
+        return "movie"
+    if has_exe and top in ("windows", "other", "data", "image", "music"):
+        return "game" if sizes.get("windows", 0) < sum(sizes.values()) * 0.5 else "windows"
+    if top == "subs":
+        return "movie"
+    return top
+
+
+def category(p: Path) -> str:
+    return dir_category(p) if p.is_dir() and not p.is_symlink() else file_category(p)
+
+
+# ─── Перемещения и журнал ───────────────────────────────────────────────────
+
+class Mover:
+    def __init__(self, home: Path, dry: bool, log_path: Path):
+        self.home = home
+        self.dry = dry
+        self.log_path = log_path
+        self.lock = threading.RLock()
+        self.qbt = QbtWatch()
+        # для --dry-run: виртуальные изменения содержимого папок
+        self.v_add: dict[Path, set[str]] = {}
+        self.v_del: dict[Path, set[str]] = {}
+        self.v_groups: set[Path] = set()
+
+    def dest(self, cat: str) -> Path:
+        if cat == "game" and self.home == HOME and not self.dry:
+            inbox = Path("/home/.game-incoming-2026")
+            if inbox.is_dir():
+                return inbox
+        return self.home / DEST[cat]
+
+    # --- виртуальная ФС (чтобы dry-run показывал и группировку) ---
+    def listdir(self, d: Path) -> list[str]:
+        try:
+            real = set(os.listdir(d))
+        except FileNotFoundError:
+            real = set()
+        return sorted((real | self.v_add.get(d, set())) - self.v_del.get(d, set()))
+
+    def exists(self, p: Path) -> bool:
+        if p.name in self.v_add.get(p.parent, set()):
+            return True
+        if p.name in self.v_del.get(p.parent, set()):
+            return False
+        return p.exists() or p.is_symlink()
+
+    def is_dir(self, p: Path) -> bool:
+        return p in self.v_groups or p.is_dir()
+
+    def is_group(self, p: Path) -> bool:
+        return p in self.v_groups or (p / GROUP_MARK).exists()
+
+    def log(self, **rec):
+        if self.dry:
+            return
+        rec["t"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.log_path, "a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+    def unique(self, d: Path, name: str) -> Path:
+        target = d / name
+        if not self.exists(target):
+            return target
+        stem, ext = split_ext(name)
+        i = 2
+        while self.exists(d / f"{stem} ({i}){ext}"):
+            i += 1
+        return d / f"{stem} ({i}){ext}"
+
+    def make_group(self, d: Path) -> Path:
+        if self.dry:
+            self.v_groups.add(d)
+            self.v_add.setdefault(d.parent, set()).add(d.name)
+            print(f"  [mkdir] {d}")
+            return d
+        new = not d.exists()
+        d.mkdir(parents=True, exist_ok=True)
+        (d / GROUP_MARK).touch()
+        if new:
+            self.log(op="mkdir", path=str(d))
+        return d
+
+    def move(self, src: Path, dst_dir: Path, name: str | None = None) -> Path:
+        dst = self.unique(dst_dir, name or src.name)
+        if self.qbt.protected(dst):
+            raise RuntimeError("Целевой путь занят раздачей")
+        if self.dry:
+            print(f"  {src}\n    → {dst}")
+            self.v_del.setdefault(src.parent, set()).add(src.name)
+            self.v_add.setdefault(dst.parent, set()).add(dst.name)
+            if src in self.v_groups:
+                self.v_groups.add(dst)
+            return dst
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        if self.qbt.protected(src):
+            self.qbt.relocate(src, dst)
+            self.log(op="qbt", src=str(src), dst=str(dst))
+            return dst
+        try:
+            os.rename(src, dst)
+        except OSError:
+            shutil.move(str(src), str(dst))
+        self.log(op="move", src=str(src), dst=str(dst))
+        print(f"moved: {src} → {dst}", flush=True)
+        return dst
+
+    def delete(self, p: Path):
+        if self.dry:
+            print(f"  [delete] {p}")
+            return
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+        self.log(op="delete", path=str(p))
+
+    # --- главное: куда положить объект ---
+    def find_target(self, item: Path, base: Path, episode=False, related=None) -> Path:
+        """Папка внутри base, куда положить item: подходящая группа, новая группа вместе с
+        «родственником» (его туда переносим сразу) или сама base.
+        related(path) -> bool ограничивает, с кем можно объединяться."""
+        with self.lock:
+            is_file = not self.is_dir(item)
+            toks = title_tokens(item.name, is_file)
+            target = base
+
+            entries = [e for e in self.listdir(base)
+                       if not e.startswith(".") and not self.qbt.protected(base / e) and (related is None or related(base / e))]
+
+            # 1) уже есть подходящая групповая папка
+            best_grp = None
+            for e in entries:
+                ep = base / e
+                if self.is_dir(ep) and self.is_group(ep):
+                    et = title_tokens(e, False)
+                    if is_prefix(et, toks) and (best_grp is None or len(et) > len(best_grp[1])):
+                        best_grp = (ep, et)
+            if best_grp:
+                target = best_grp[0]
+            elif episode and is_file and toks:
+                # отдельная серия всегда едет в папку сериала
+                target = self.make_group(base / group_name(toks))
+            else:
+                # 2) ищем «родственника» среди лежащих там объектов
+                best = None
+                for e in entries:
+                    ep = base / e
+                    if ep == item:
+                        continue
+                    et = title_tokens(e, not self.is_dir(ep))
+                    g = common_group(toks, et)
+                    if g and (best is None or len(g) > len(best[1])):
+                        best = (ep, g)
+                if best:
+                    ep, g = best
+                    gdir = base / group_name(g)
+                    if self.exists(gdir) and not self.is_dir(gdir):
+                        gdir = base / (group_name(g) + " (группа)")
+                    self.make_group(gdir)
+                    if ep != gdir:
+                        self.move(ep, gdir)
+                        # сопутствующие файлы родственника (субтитры с тем же именем)
+                        stem = split_ext(ep.name)[0]
+                        for e2 in entries:
+                            if e2 != ep.name and e2.startswith(stem) and ext_of(Path(e2)) in SUB_EXT:
+                                self.move(base / e2, gdir)
+                    target = gdir
+            return target
+
+    def place(self, item: Path, cat: str, extra: list[Path] = ()) -> Path:
+        """Кладёт item (и сопутствующие extra — субтитры, части архива) в папку категории,
+        группируя с похожими по названию. Возвращает итоговую папку."""
+        with self.lock:
+            target = self.find_target(item, self.dest(cat),
+                                      episode=cat in ("series", "anime"))
+            final = self.move(item, target)
+            for x in extra:
+                if self.exists(x):
+                    self.move(x, target)
+            if cat == "keys" and not self.dry:
+                try:
+                    os.chmod(target, 0o700)
+                    if final.is_file():
+                        os.chmod(final, 0o600)
+                except OSError:
+                    pass
+            return target
+
+
+    def place_book(self, item: Path) -> Path:
+        """Книга в Books: если там уже есть книга (или папка) той же серии — кладём обе
+        в папку с названием серии; иначе обычное размещение."""
+        with self.lock:
+            base = self.dest("book")
+            key = book_key(item.name)
+            if key:
+                for e in self.listdir(base):
+                    ep = base / e
+                    if e.startswith(".") or ep == item:
+                        continue
+                    if self.is_dir(ep):
+                        if book_key(e) == key:
+                            self.move(item, ep)
+                            return ep
+                        continue
+                    if file_category(ep) != "book" or book_key(e) != key:
+                        continue
+                    gdir = base / book_series_name(item.name)
+                    if self.exists(gdir) and not self.is_dir(gdir):
+                        gdir = base / (gdir.name + " (серия)")
+                    self.make_group(gdir)
+                    self.move(ep, gdir)
+                    # другие книги той же серии, лежащие россыпью
+                    for e2 in self.listdir(base):
+                        ep2 = base / e2
+                        if (not e2.startswith(".") and ep2 != item and not self.is_dir(ep2)
+                                and file_category(ep2) == "book" and book_key(e2) == key):
+                            self.move(ep2, gdir)
+                    self.move(item, gdir)
+                    return gdir
+            return self.place(item, "book")
+
+    def organize(self, d: Path, depth: int = 0):
+        """Внутри папки собирает похожие по названию файлы одного типа в подпапки
+        (Семинар_1.pdf, Семинар_2.pdf → Семинар/). Сериалы, игры, проекты, программы
+        и альбомы не трогаем — там важна исходная структура."""
+        if self.qbt.protected(d) or depth > 8 or dir_category(d) not in ORGANIZE_CATS:
+            return
+        with self.lock:
+            for name in self.listdir(d):
+                p = d / name
+                if name.startswith(".") or not self.exists(p):
+                    continue           # уже переехал в группу вместе с «родственником»
+                if self.is_dir(p):
+                    if not self.is_group(p):
+                        self.organize(p, depth + 1)
+                    continue
+                cat = file_category(p)
+
+                def related(ep: Path, cat=cat) -> bool:
+                    if self.is_dir(ep):
+                        return self.is_group(ep)
+                    return file_category(ep) == cat
+
+                target = self.find_target(p, d, related=related)
+                if target != d:
+                    self.move(p, target)
+
+
+# Категории папок, внутри которых файлы группируются по названиям.
+ORGANIZE_CATS = {"doc", "sheet", "slides", "image", "book", "data", "other", "calendar",
+                 "keys", "font", "snippet", "subs", "torrent"}
+SUB_EXT = {e for e, c in EXT.items() if c == "subs"}
+VIDEO_EXT = {e for e, c in EXT.items() if c == "movie"}
+
+# ─── Проверка «загрузка завершена» ──────────────────────────────────────────
+
+
+TORRENT_CLIENTS = {"qbittorrent", "qbittorrent-nox", "transmission-gt", "transmission-da",
+                   "transmission-qt", "deluged", "deluge-gtk", "ktorrent", "fragments", "rtorrent"}
+
+
+def open_paths(prefix: str) -> dict[str, set[str]]:
+    """Пути внутри prefix, открытые процессами (видим свои): путь → имена процессов."""
+    res: dict[str, set[str]] = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        fd_dir = f"/proc/{pid}/fd"
+        try:
+            fds = os.listdir(fd_dir)
+        except OSError:
+            continue
+        comm = None
+        for fd in fds:
+            try:
+                t = os.readlink(f"{fd_dir}/{fd}")
+            except OSError:
+                continue
+            if t.startswith(prefix):
+                if comm is None:
+                    try:
+                        comm = open(f"/proc/{pid}/comm").read().strip()
+                    except OSError:
+                        comm = "?"
+                res.setdefault(t, set()).add(comm)
+    return res
+
+
+def bdecode(b: bytes, i: int = 0):
+    c = b[i:i + 1]
+    if c == b"i":
+        j = b.index(b"e", i)
+        return int(b[i + 1:j]), j + 1
+    if c == b"l":
+        i += 1
+        r = []
+        while b[i:i + 1] != b"e":
+            v, i = bdecode(b, i)
+            r.append(v)
+        return r, i + 1
+    if c == b"d":
+        i += 1
+        r = {}
+        while b[i:i + 1] != b"e":
+            k, i = bdecode(b, i)
+            v, i = bdecode(b, i)
+            r[k] = v
+        return r, i + 1
+    j = b.index(b":", i)
+    n = int(b[i:j])
+    return b[j + 1:j + 1 + n], j + 1 + n
+
+
+class QbtWatch:
+    """Снимок путей клиента. Без клиента используем fastresume только для защиты."""
+    def __init__(self):
+        import http.cookiejar
+        import urllib.request
+        self.cookies = http.cookiejar.CookieJar()
+        self.http = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(self.cookies))
+        self.paths = {}
+        self.failed_until = 0
+        self.api_error = None
+
+    def request(self, method, **params):
+        from urllib.parse import urlencode
+        from urllib.request import Request
+        from urllib.error import HTTPError
+        url = "http://127.0.0.1:18473/"
+        def post(endpoint, data):
+            req = Request(url + "api/v2/" + endpoint, urlencode(data).encode(),
+                          {"Referer": url})
+            with self.http.open(req, timeout=4) as response:
+                return response.read()
+        if list(self.cookies):
+            try:
+                return post(method, params)
+            except HTTPError as exc:
+                if exc.code != 403:
+                    raise
+                self.cookies.clear()
+        if time.monotonic() < self.failed_until:
+            raise RuntimeError("Ожидание повторного входа в qBittorrent")
+        password = (HOME / ".config/downloads-sorter/qbt-password").read_text().strip()
+        if post("auth/login", dict(username="admin", password=password)).strip() != b"Ok.":
+            self.failed_until = time.monotonic() + 300
+            raise RuntimeError("Ошибка входа в qBittorrent")
+        self.failed_until = 0
+        return post(method, params)
+
+    def info(self, **params):
+        return json.loads(self.request("torrents/info", **params))
+
+    def refresh(self):
+        paths = {}
+        status = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "qbittorrent|qbittorrent-nox"],
+                          stdout=subprocess.DEVNULL).returncode
+        if status > 1:
+            raise RuntimeError("Не удалось проверить процесс qBittorrent")
+        rows = None
+        if status == 0:
+            try:
+                rows = self.info()
+                self.api_error = None
+            except (OSError, ValueError, RuntimeError) as exc:
+                if not self.api_error:
+                    print(f"qBittorrent недоступен, раздачи пропускаются: {exc}", flush=True)
+                self.api_error = str(exc)
+        if rows is not None:
+            for t in rows:
+                if t.get("content_path"):
+                    paths.setdefault(Path(t["content_path"]), []).append(t)
+        else:
+            if status == 0:
+                paths.update(dict.fromkeys(self.paths))
+            for f in (HOME / ".local/share/qBittorrent/BT_backup").glob("*.fastresume"):
+                d, _ = bdecode(f.read_bytes())
+                save = Path(os.fsdecode(d[b"save_path"]))
+                names = d.get(b"mapped_files", [])
+                for name in names:
+                    if name:
+                        paths[save / Path(os.fsdecode(name)).parts[0]] = None
+                name = d.get(b"name")
+                if not name:
+                    meta, _ = bdecode(f.with_suffix(".torrent").read_bytes())
+                    name = meta[b"info"][b"name"]
+                paths[save / os.fsdecode(name)] = None
+        self.paths = paths
+
+    def protected(self, p):
+        return any(p == q or p in q.parents or q in p.parents for q in self.paths)
+
+    def ready(self, p):
+        group = self.paths.get(p)
+        return bool(group and all(
+            Path(t["save_path"]) == p.parent and t["progress"] == 1
+            and t["state"] in {"uploading", "stalledUP", "forcedUP", "queuedUP",
+                               "stoppedUP", "pausedUP"} for t in group)
+            and not any(q != p and (p in q.parents or q in p.parents)
+                        for q in self.paths))
+
+    def relocate(self, src, dst):
+        if self.protected(dst) or not self.ready(src) or dst.name != src.name or dst.exists() or dst.is_symlink():
+            raise RuntimeError("Перенос раздачи отложен")
+        group = self.paths[src]
+        hashes = "|".join(t["hash"] for t in group)
+        if len(group) > 1:
+            # Общий корень допустим только у раздач с разными файлами.
+            owned = set()
+            for t in group:
+                files = json.loads(self.request("torrents/files", hash=t["hash"]))
+                for entry in files:
+                    name = Path(entry["name"])
+                    if not name.parts or name.parts[0] != src.name or ".." in name.parts or name in owned:
+                        raise RuntimeError("Пересечение или неверный путь файлов раздач")
+                    owned.add(name)
+            if any(f.relative_to(src.parent) not in owned for f in src.rglob("*") if f.is_file()):
+                raise RuntimeError("В общей папке есть файлы вне раздач")
+        self.request("torrents/setLocation", hashes=hashes, location=str(dst.parent))
+        for _ in range(60):
+            time.sleep(0.5)
+            rows = self.info(hashes=hashes)
+            if ({t["hash"] for t in rows} == {t["hash"] for t in group}
+                    and all(t["state"] not in {"moving", "error", "missingFiles"}
+                            and Path(t["content_path"]) == dst
+                            and Path(t["save_path"]) == dst.parent for t in rows)
+                    and dst.exists()):
+                if len(group) > 1 and src.is_dir():
+                    for directory in sorted(src.rglob("*"), reverse=True):
+                        if directory.is_dir() and not directory.is_symlink():
+                            directory.rmdir()
+                    src.rmdir()
+                if not src.exists():
+                    self.paths.pop(src)
+                    self.paths[dst] = rows
+                    return
+        raise RuntimeError("qBittorrent пока не подтвердил перенос")
+
+
+def has_temp_sibling(p: Path, names: set[str]) -> bool:
+    low = p.name.lower()
+    if low.endswith(TEMP_EXT):
+        return True
+    return any((p.name + e) in names or (p.name + e.upper()) in names for e in TEMP_EXT)
+
+
+def signature(p: Path) -> tuple[int, float, int]:
+    """(суммарный размер, последнее изменение, число файлов)."""
+    if p.is_dir() and not p.is_symlink():
+        total, mt, n = 0, p.stat().st_mtime, 0
+        for root, dirs, files in os.walk(p):
+            for x in dirs + files:
+                try:
+                    st = os.lstat(os.path.join(root, x))
+                except OSError:
+                    continue
+                if x in files:
+                    total += st.st_size
+                    n += 1
+                    if x.lower().endswith(TEMP_EXT):
+                        mt = time.time()  # внутри идёт загрузка
+                mt = max(mt, st.st_mtime)
+        return total, mt, n
+    st = p.stat()
+    return st.st_size, st.st_mtime, 1
+
+
+# ─── Архивы ─────────────────────────────────────────────────────────────────
+
+
+def zenity(args: list[str], timeout=None) -> tuple[int, str]:
+    try:
+        r = subprocess.run(["zenity", "--title=Сортировка загрузок", *args],
+                           capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout.strip()
+    except subprocess.TimeoutExpired:
+        return 5, ""
+    except Exception as e:
+        print("zenity error:", e, flush=True)
+        return 255, ""
+
+
+def notify(summary: str, body: str = ""):
+    if not NOTIFY:
+        return
+    try:
+        subprocess.Popen(["notify-send", "-a", "Сортировка загрузок", "-i", "folder-download",
+                          summary, body], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def human(n: float) -> str:
+    for u in ("Б", "КБ", "МБ", "ГБ", "ТБ"):
+        if n < 1024:
+            return f"{n:.0f} {u}" if u == "Б" else f"{n:.1f} {u}"
+        n /= 1024
+    return f"{n:.1f} ПБ"
+
+
+def archive_parts(p: Path) -> tuple[bool, list[Path]]:
+    """(это главный том?, все тома набора)."""
+    m = PART_RE.match(p.name)
+    names = os.listdir(p.parent)
+    if m:
+        base = m.group("base")
+        num = int(m.group("n1") or m.group("n2") or -1)
+        if m.group("n3") is not None:     # name.r00 / name.z01 — главный том name.rar/.zip
+            return False, []
+        parts = [p.parent / n for n in names
+                 if (pm := PART_RE.match(n)) and pm.group("base") == base]
+        return num == 1, sorted(parts)
+    stem = p.name
+    if re.search(r"\.(rar|zip)$", stem, re.I):
+        base = stem[:-4]
+        parts = [p] + [p.parent / n for n in names
+                       if (pm := PART_RE.match(n)) and pm.group("base") == base and pm.group("n3") is not None]
+        return True, sorted(parts)
+    return True, [p]
+
+
+def extract(archive: Path, stage: Path) -> tuple[bool, str]:
+    password = None
+    for attempt in range(4):
+        if stage.exists():
+            shutil.rmtree(stage)
+        stage.mkdir(parents=True)
+        if TAR_RE.search(archive.name):
+            cmd = ["bsdtar", "-xf", str(archive), "-C", str(stage)]
+        else:
+            cmd = ["7z", "x", "-y", "-bd", "-bso0", "-bsp0", f"-o{stage}", f"-p{password or ''}", str(archive)]
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        out = (r.stdout or "") + (r.stderr or "")
+        if r.returncode == 0 and any(stage.iterdir()):
+            return True, ""
+        if re.search(r"(?i)wrong password|encrypted|enter password", out) and attempt < 3:
+            rc, pw = zenity(["--password", f"--text=Архив {archive.name} защищён паролем."
+                                            + (" Пароль не подошёл." if password else "")])
+            if rc != 0:
+                return False, "пароль не введён"
+            password = pw
+            continue
+        return False, out.strip()[-500:] or f"код {r.returncode}"
+    return False, "неверный пароль"
+
+
+# ─── Основной цикл ──────────────────────────────────────────────────────────
+
+
+class Sorter:
+    def __init__(self, source: Path, mover: Mover, answer: str):
+        self.src = source
+        self.mover = mover
+        self.answer = answer            # ask | yes | no
+        self.seen: dict[str, tuple] = {}   # имя → (сигнатура, когда впервые увидели её)
+        self.busy: set[str] = set()     # архивы в обработке у воркера
+        self.retry_at: dict[str, float] = {}
+        self.qbt = mover.qbt
+        self.jobs: queue.Queue = queue.Queue()
+        self.moved_batch: list[str] = []
+        threading.Thread(target=self.archive_worker, daemon=True).start()
+
+    # --- кандидаты ---
+    def ready_items(self, wait_settle=True) -> list[Path]:
+        try:
+            names = set(os.listdir(self.src))
+        except FileNotFoundError:
+            return []
+        now = time.time()
+        with self.mover.lock:
+            self.qbt.refresh()
+        cands = []
+        for name in sorted(names):
+            if name.startswith(".") or name in IGNORE_NAMES or name in self.busy:
+                continue
+            if self.qbt.protected(self.src / name) and not self.qbt.ready(self.src / name):
+                continue
+            if self.retry_at.get(name, 0) > now:
+                continue
+            p = self.src / name
+            if has_temp_sibling(p, names):
+                continue
+            try:
+                sig = signature(p)
+            except OSError:
+                continue
+            size, mtime, nfiles = sig
+            if nfiles == 0 and p.is_dir():
+                continue                       # пустая папка — возможно, ещё создаётся
+            if wait_settle:
+                settle = SETTLE_BIG if size >= BIG_FILE else SETTLE_SMALL
+                if size == 0 and p.is_file():
+                    settle = 600               # заглушка браузера до начала загрузки
+                # готово, если не менялось settle секунд: по mtime или по нашим наблюдениям
+                prev = self.seen.get(name)
+                if not prev or prev[0] != sig:
+                    self.seen[name] = prev = (sig, now)
+                if now - mtime < settle and now - prev[1] < settle:
+                    continue
+            cands.append(p)
+        if not cands:
+            return []
+        opened = open_paths(str(self.src) + "/")
+        ready = []
+        for p in cands:
+            sp = str(p)
+            who = set().union(*(c for o, c in opened.items() if o == sp or o.startswith(sp + "/")))
+            # Завершённый торрент, который просто раздаётся, переносим: файлы держит открытыми
+            # только торрент-клиент. Если открыт кем-то ещё (плеер, редактор…) — ждём.
+            if who and not (who <= TORRENT_CLIENTS and self.qbt.ready(p)):
+                self.retry_at[p.name] = now + 30
+                continue
+            ready.append(p)
+        return ready
+
+    def run_once(self, wait_settle=True) -> int:
+        items = self.ready_items(wait_settle)
+        names = {p.name for p in items}
+        done = 0
+        for p in items:
+            if not p.exists() and not self.mover.dry:
+                continue
+            if self.mover.dry and p.name in self.mover.v_del.get(p.parent, set()):
+                continue
+            try:
+                done += self.handle(p, names)
+            except Exception as e:
+                print(f"error on {p}: {e!r}", flush=True)
+                self.retry_at[p.name] = time.time() + 300
+        self.flush_notify()
+        return done
+
+    def handle(self, p: Path, batch: set[str]) -> int:
+        is_file = p.is_file()
+        ext = ext_of(p)
+        cat = category(p)
+
+        if self.qbt.protected(p):
+            if not self.qbt.ready(p):
+                return 0
+            target = self.mover.place(p, cat)
+            self.moved_batch.append(f"{p.name} → {self.pretty(target)}")
+            return 1
+
+        if is_file and BOOK_ARCHIVE_RE.search(p.name):
+            # книга в zip: распаковываем без вопроса и кладём саму книгу в Books
+            self.busy.add(p.name)
+            self.jobs.put((p, [p]))
+            return 1
+
+        if cat == "archive":
+            main, parts = archive_parts(p)
+            if any(self.qbt.protected(x) for x in parts):
+                return 0
+            if not main:
+                return 0          # не главный том: обработается вместе с главным
+            if any(x.name not in batch and x != p for x in parts) and not self.mover.dry:
+                return 0          # ждём, пока докачаются все тома
+            for x in parts:
+                self.busy.add(x.name)
+            self.jobs.put((p, parts))
+            return 1
+
+        # субтитры ждут своё видео
+        if is_file and ext in SUB_EXT:
+            stem = split_ext(p.name)[0]
+            for n in os.listdir(self.src):
+                if n != p.name and ext_of(Path(n)) in VIDEO_EXT and stem.startswith(split_ext(n)[0]):
+                    return 0
+        extra = []
+        if is_file and ext in VIDEO_EXT:
+            stem = split_ext(p.name)[0]
+            extra = [self.src / n for n in os.listdir(self.src)
+                     if not self.qbt.protected(self.src / n) and n != p.name and n.startswith(stem) and ext_of(Path(n)) in SUB_EXT]
+
+        if not is_file and cat in ORGANIZE_CATS:
+            self.mover.organize(p)
+        target = self.mover.place(p, cat, extra)
+        self.moved_batch.append(f"{p.name} → {self.pretty(target)}")
+        return 1
+
+    def pretty(self, d: Path) -> str:
+        try:
+            return "~/" + str(d.relative_to(HOME))
+        except ValueError:
+            return str(d)
+
+    def flush_notify(self):
+        b, self.moved_batch = self.moved_batch, []
+        if not b or self.mover.dry:
+            return
+        if len(b) <= 3:
+            for line in b:
+                notify("Файл разложен", line)
+        else:
+            notify(f"Разложено объектов: {len(b)}", "\n".join(b[:8]) + ("\n…" if len(b) > 8 else ""))
+
+    # --- архивы (отдельный поток: диалог не блокирует сортировку) ---
+    def archive_worker(self):
+        while True:
+            p, parts = self.jobs.get()
+            try:
+                self.process_archive(p, parts)
+            except Exception as e:
+                print(f"archive error {p}: {e!r}", flush=True)
+                self.retry_at[p.name] = time.time() + 300
+            finally:
+                for x in parts:
+                    self.busy.discard(x.name)
+                self.jobs.task_done()
+
+    def process_book_archive(self, p: Path):
+        """name.fb2.zip → распаковать, книгу назвать по архиву (внутри часто транслит)
+        и положить в Books, сгруппировав с книгами той же серии."""
+        book_name = p.name[:-4]                      # «01 Изгой….fb2»
+        if self.mover.dry:
+            print(f"  [extract] {p} → {book_name}")
+            self.mover.delete(p)
+            self.mover.place_book(p.with_name(book_name))
+            return
+        stage_root = self.src / STAGING
+        stage = stage_root / (book_name + ".tmp")
+        ok, err = extract(p, stage)
+        books = [x for x in stage.rglob("*") if x.is_file() and file_category(x) == "book"] if ok else []
+        if not books:
+            shutil.rmtree(stage, ignore_errors=True)
+            print(f"book archive {p}: {err or 'книг внутри нет'} — кладу архивом", flush=True)
+            target = self.mover.place(p, "book")
+            notify("Книга разложена", f"{p.name} → {self.pretty(target)}")
+            return
+        if len(books) > 1:
+            # сборник: папка с именем архива, как у обычных архивов
+            result = stage_root / split_ext(book_name)[0]
+            if result.exists():
+                shutil.rmtree(result)
+            inner = list(stage.iterdir())
+            if len(inner) == 1 and inner[0].is_dir():
+                os.rename(inner[0], result)
+                shutil.rmtree(stage, ignore_errors=True)
+            else:
+                os.rename(stage, result)
+            self.mover.log(op="extract", archive=str(p), result=str(result))
+            self.mover.delete(p)
+            self.mover.organize(result)
+            target = self.mover.place(result, "book")
+        else:
+            b = books[0]
+            stem = split_ext(book_name)[0]
+            result = stage_root / (stem + "." + ext_of(b))
+            if result.exists():
+                result.unlink()
+            os.rename(b, result)
+            shutil.rmtree(stage, ignore_errors=True)
+            self.mover.log(op="extract", archive=str(p), result=str(result))
+            self.mover.delete(p)
+            target = self.mover.place_book(result)
+        try:
+            stage_root.rmdir()
+        except OSError:
+            pass
+        notify("Книга распакована", f"{book_name} → {self.pretty(target)}")
+
+    def process_archive(self, p: Path, parts: list[Path]):
+        if BOOK_ARCHIVE_RE.search(p.name):
+            return self.process_book_archive(p)
+        base = split_ext(p.name)[0]
+        if self.answer == "ask":
+            size = sum(x.stat().st_size for x in parts if x.exists())
+            rc, _ = zenity(["--question", "--icon=package-x-generic", "--width=420",
+                            "--ok-label=Распаковать", "--cancel-label=Оставить архивом",
+                            f"--text=В загрузках появился архив:\n\n<b>{html.escape(p.name)}</b>"
+                            f" ({human(size)})\n\nРаспаковать его в папку «{html.escape(base)}»?"])
+            if rc not in (0, 1):
+                print(f"dialog failed for {p} (rc={rc}), повторю позже", flush=True)
+                self.retry_at[p.name] = time.time() + 60
+                return
+            yes = rc == 0
+        else:
+            yes = self.answer == "yes"
+
+        if not yes:
+            target = self.mover.place(p, "archive", [x for x in parts if x != p])
+            notify("Архив разложен", f"{p.name} → {self.pretty(target)}")
+            return
+
+        if self.mover.dry:
+            print(f"  [extract] {p} → {base}/")
+            for x in parts:
+                self.mover.delete(x)
+            return
+
+        stage_root = self.src / STAGING
+        stage = stage_root / (base + ".tmp")
+        notify("Распаковка…", p.name)
+        ok, err = extract(p, stage)
+        if not ok:
+            shutil.rmtree(stage, ignore_errors=True)
+            print(f"extract failed {p}: {err}", flush=True)
+            zenity(["--error", "--width=420",
+                    f"--text=Не удалось распаковать <b>{html.escape(p.name)}</b>:\n\n{html.escape(err[-300:])}"
+                    "\n\nАрхив оставлен как есть и перенесён в папку архивов."])
+            self.mover.place(p, "archive", [x for x in parts if x != p])
+            return
+
+        # Папка с тем же именем, что у архива. Если внутри ровно одна папка — не плодим вложенность.
+        inner = [x for x in stage.iterdir()]
+        result = stage_root / base
+        if result.exists():
+            shutil.rmtree(result)
+        if len(inner) == 1 and inner[0].is_dir() and not inner[0].is_symlink():
+            os.rename(inner[0], result)
+            stage.rmdir()
+        else:
+            os.rename(stage, result)
+        self.mover.log(op="extract", archive=str(p), result=str(result))
+
+        for x in parts:
+            self.mover.delete(x)
+
+        cat = dir_category(result)
+        if cat in ORGANIZE_CATS:
+            self.mover.organize(result)
+        target = self.mover.place(result, cat)
+        try:
+            stage_root.rmdir()
+        except OSError:
+            pass
+        notify("Архив распакован", f"{base} → {self.pretty(target)}")
+
+    def forget_missing(self):
+        try:
+            existing = set(os.listdir(self.src))
+        except OSError:
+            return
+        for d in (self.seen, self.retry_at):
+            for k in [k for k in d if k not in existing]:
+                del d[k]
+
+
+def loop(sorters: list[Sorter]):
+    for s in sorters:
+        print(f"watching {s.src}", flush=True)
+    while True:
+        for s in sorters:
+            try:
+                s.run_once(wait_settle=True)
+            except Exception as e:
+                print("loop error:", repr(e), flush=True)
+            s.forget_missing()
+        time.sleep(POLL)
+
+
+# ─── Откат ──────────────────────────────────────────────────────────────────
+
+
+def undo(log_path: Path):
+    r = subprocess.run(["systemctl", "--user", "is-active", "downloads-sorter.service"],
+                       capture_output=True, text=True)
+    if r.stdout.strip() == "active":
+        sys.exit("Сначала останови сервис: systemctl --user stop downloads-sorter")
+    if not log_path.exists():
+        sys.exit("Журнал пуст.")
+    recs = [json.loads(l) for l in log_path.read_text().splitlines() if l.strip()]
+    qbt = QbtWatch()
+    qbt.refresh()
+    for rec in reversed(recs):
+        op = rec.get("op")
+        if op == "qbt":
+            src, dst = Path(rec["src"]), Path(rec["dst"])
+            if dst.exists() and not src.exists():
+                qbt.relocate(dst, src)
+        if op == "move":
+            src, dst = Path(rec["src"]), Path(rec["dst"])
+            if dst.exists() and not src.exists():
+                src.parent.mkdir(parents=True, exist_ok=True)
+                if qbt.protected(dst):
+                    qbt.relocate(dst, src)
+                else:
+                    os.rename(dst, src)
+                print(f"back: {dst} → {src}")
+        elif op == "mkdir":
+            d = Path(rec["path"])
+            try:
+                (d / GROUP_MARK).unlink(missing_ok=True)
+                d.rmdir()
+            except OSError:
+                pass
+        elif op == "delete":
+            print(f"(удалённое не вернуть: {rec['path']})")
+    log_path.rename(log_path.with_suffix(f".undone-{int(time.time())}.jsonl"))
+    print("Готово.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", nargs="?", choices=["run", "undo", "organize"], default="run",
+                    help="organize DIR… — разобрать внутри уже существующих папок")
+    ap.add_argument("dirs", nargs="*", type=Path)
+    ap.add_argument("--source", type=Path, default=None, help="папка загрузок")
+    ap.add_argument("--home", type=Path, default=HOME, help="корень для папок категорий")
+    ap.add_argument("--once", action="store_true", help="один проход и выход")
+    ap.add_argument("--dry-run", action="store_true", help="только показать план")
+    ap.add_argument("--archives", choices=["ask", "yes", "no"], default="ask",
+                    help="что делать с архивами (по умолчанию спрашивать)")
+    a = ap.parse_args()
+
+    state = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "downloads-sorter"
+    log_path = state / "moves.jsonl"
+    if a.cmd == "undo":
+        undo(log_path)
+        return
+
+    source = (a.source or xdg_download_dir()).resolve()
+    mover = Mover(a.home.resolve(), a.dry_run, log_path)
+    if a.cmd == "organize":
+        mover.qbt.refresh()
+        for d in a.dirs:
+            mover.organize(d.resolve())
+        return
+    answer = "no" if a.dry_run and a.archives == "ask" else a.archives
+    sources = [source] + [source / x for x in EXTRA_SOURCES if (source / x).is_dir()]
+    sorters = [Sorter(src, mover, answer) for src in sources]
+    if a.dry_run:
+        print("DRY RUN — ничего не перемещается. Архивы показаны как «оставить архивом» "
+              "(используй --archives yes, чтобы увидеть вариант с распаковкой).\n")
+    if a.once or a.dry_run:
+        for sorter in sorters:
+            sorter.run_once(wait_settle=not a.dry_run)
+            sorter.jobs.join()
+            sorter.flush_notify()
+            if a.dry_run:
+                skipped = sorted(set(os.listdir(sorter.src)) - {p.name for p in sorter.ready_items(False)}
+                                 - {n for n in os.listdir(sorter.src) if n.startswith(".")})
+                if skipped:
+                    print(f"\nПропущено в {sorter.src} (качается / открыто / игнор):")
+                    for n in skipped:
+                        print("  ", n)
+        return
+    loop(sorters)
+
+
+if __name__ == "__main__":
+    main()

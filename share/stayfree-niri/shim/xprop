@@ -1,0 +1,9 @@
+#!/bin/bash
+# Поддельный xprop для StayFree: отдаёт данные моста stayfree-niri-bridge.
+D="${XDG_RUNTIME_DIR:-/run/user/$UID}/stayfree-niri"
+case "$*" in
+    "-root "*_NET_ACTIVE_WINDOW) exec cat "$D/active" ;;
+    "-root _NET_CLIENT_LIST_STACKING") exec cat "$D/list" ;;
+    "-id "*) exec cat "$D/win/$2.xprop" ;;
+esac
+exec /usr/bin/xprop "$@"
