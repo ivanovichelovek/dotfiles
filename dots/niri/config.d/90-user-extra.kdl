@@ -140,12 +140,6 @@ binds {
     // own. This is how you say "go back to following the calendar".
     Ctrl+Alt+A repeat=false hotkey-overlay-title="Wallpaper: follow the calendar" { spawn "/usr/bin/random-wallpaper" "--auto-toggle"; }
 
-    // The reading desk: what Claude has recommended, with your own marks.
-    // Ctrl+Alt+Shift+B opens it straight on the picker instead of the shelf.
-    // Also in the launcher as "Bookshelf".
-    Ctrl+Alt+B repeat=false hotkey-overlay-title="Bookshelf" { spawn "/usr/bin/bookshelf"; }
-    Ctrl+Alt+Shift+B repeat=false hotkey-overlay-title="Bookshelf — new recommendations" { spawn "/usr/bin/bookshelf" "--discover"; }
-
     // Add an event to Google Calendar: a small form that closes once the
     // event is saved (Esc closes it without saving). Own OAuth client, not
     // noctalia's — setup is in the header of bin/gcal-add.

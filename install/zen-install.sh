@@ -161,11 +161,7 @@ rm -rf "$DEST.old"
 info "$(sed -n 's/^Version=//p' "$DEST/application.ini" | head -1), owned by $USER_NAME"
 
 # ─── how the rest of the system reaches it ──────────────────────────────────
-# Both names: config.d/70-binds.kdl spawns "zen-browser" on Super+W, while
-# everything else calls it "zen". /usr/bin rather than /usr/local/bin for the
-# reason spelled out at the bookshelf symlink in bootstrap.sh — a desktop
-# entry or a compositor bind runs with whatever PATH the launcher has, not the
-# shell's, and /usr/bin is on every PATH there is.
+# Niri invokes zen-browser on Super+W. The desktop entry uses zen.
 step "Symlinks and desktop entry"
 ln -sfn "$DEST/zen" /usr/bin/zen
 ln -sfn "$DEST/zen" /usr/bin/zen-browser
@@ -221,7 +217,7 @@ if (( MIGRATED )); then
         warn "the install path changed, so Zen will not recognise your profile on"
         warn "first launch and will start on a new empty one. Nothing was deleted."
         printf '\n'
-        info "To reattach it — see 'Reattaching the profile' in the README:"
+        info "To reattach it — see docs/apps.ru.md (Zen Browser):"
         info "  1. start Zen once and close it again"
         info "  2. in $ZEN_CFG/installs.ini a new [<hash>] section has appeared;"
         info "     point its Default= at your real profile, and do the same for the"

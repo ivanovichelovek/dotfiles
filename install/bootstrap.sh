@@ -564,11 +564,8 @@ PKGS=(
     # noctalia runtime deps that live in the official repos
     # (imagemagick also resizes the wallpaper in bin/noctalia-telegram-theme)
     imagemagick brightnessctl ffmpeg wlr-randr python libqalculate
-    # bin/bookshelf is a GTK4 app (no libadwaita — it ships its own theme)
-    # that talks to its API with stdlib urllib, and shells out to the `claude`
-    # CLI, which bootstrap does not install: it wants a logged-in
-    # subscription, not a package.
-    python-gobject gtk4 librsvg
+    # Gio and GLib for the FileManager1 service.
+    python-gobject
     # bin/gcal-add (Ctrl+Alt+C): libadwaita form, refresh token in the
     # Secret Service through libsecret.
     libadwaita libsecret
@@ -943,25 +940,12 @@ else
         done
         info "helper scripts linked into ~/.local/bin"
 
-        # bookshelf goes system-wide instead. It is the helper with a .desktop
-        # entry, and a desktop entry is launched by whatever PATH the launcher
-        # happens to have — which is not the shell's. /usr/bin is on every PATH
-        # there is, so the entry can name an absolute path that does not depend
-        # on $HOME either.
-        #
-        # A symlink rather than a copy, to match the rest of bin/: edits to the
-        # repo are live, with no reinstall step. It does mean /usr/bin holds a
-        # root-owned link into $USER_HOME, so it dangles if the repo moves —
-        # rerunning this step fixes that.
-        ln -sfn "$REPO_ROOT/bin/bookshelf" /usr/bin/bookshelf
-        info "/usr/bin/bookshelf -> $REPO_ROOT/bin/bookshelf"
-
         # random-wallpaper, from its own repository. Not asked about: the
         # binds, the login tick and the launcher entry all call it. `uv tool
         # install` gives it an isolated environment with its entry points in
         # ~/.local/bin; --force --reinstall-package so a rerun picks up new
         # commits instead of stopping at "already installed". /usr/bin then
-        # links to that, for the same reason as bookshelf above — the config
+        # links to that entry point because the Niri config
         # names /usr/bin/random-wallpaper, never a path under $HOME.
         #
         # An `if`, so a failed clone (no network) is a TODO, not the end of

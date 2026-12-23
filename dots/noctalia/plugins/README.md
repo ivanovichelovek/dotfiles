@@ -1,20 +1,37 @@
-# Local noctalia plugins
+# Плагины Noctalia
 
-Registered with noctalia as a plugin source of kind `path`:
+[Рабочий стол](../../../docs/desktop.ru.md) · [Настройки оболочки](../settings.toml)
 
-    noctalia msg plugins source add niri-config path ~/dotfiles/dots/noctalia/plugins
+| Плагин | Как проверить |
+|---|---|
+| [equals-calc](equals-calc/) | Нажмите `Super+Space` и введите `=2+2`. В меню появится результат |
+| [run-command](run-command/) | Введите команду, например `htop`, если она установлена. Для подсказок используйте `/sh` |
+| [focused-app](focused-app/) | Переключитесь между окнами. Виджет на панели показывает активное приложение |
 
-A `path` source is read in place — noctalia loads the plugin straight out of
-this directory (git sources it copies into
-`~/.local/state/noctalia/plugins/materialized/` instead) and watches the entry
-file, so saving an edit hot-reloads it. `~/.cache/noctalia/noctalia.log` is
-where a Luau error shows up; `noctalia plugins lint <dir>` checks the manifest
-before that.
+## Если в меню нет калькулятора или команд
 
-- `equals-calc` — arithmetic in the launcher input: `=2+2`, or a bare `2+2`.
-  Fills the gap left by noctalia's own calculator, whose trigger is always
-  `/calc` and which reads a leading `=` as an equality test.
-- `run-command` — fork of the community `weinguyen/shell-command` plugin.
-  Same "Run: <command>" row and `/sh` completions, but Enter on a command
-  whose first word isn't a real binary is swallowed instead of opening a
-  terminal that just prints "command not found".
+Проверьте раздел `[plugins]` в `~/.local/state/noctalia/settings.toml`. Источник `niri-config` должен указывать на каталог плагинов. Имя источника осталось прежним после переименования репозитория.
+
+Если источника ещё нет, добавьте его из сеанса Noctalia.
+
+```bash
+noctalia msg plugins source add niri-config path ~/dotfiles/dots/noctalia/plugins
+```
+
+Включите нужные плагины по идентификаторам из их файлов `plugin.toml`.
+
+```bash
+noctalia msg plugins enable ivanovichelovek/run-command
+noctalia msg plugins enable ivanovichelovek/equals-calc
+```
+
+## Если на панели пусто
+
+Виджет [focused-app](focused-app/) получает данные от [фонового скрипта](../../../bin/focused-app-watch). Проверьте его службу и журнал оболочки.
+
+```bash
+systemctl --user status focused-app-watch.service
+tail -n 40 ~/.cache/noctalia/noctalia.log
+```
+
+Для проверки манифеста после правок выполните `noctalia plugins lint ~/dotfiles/dots/noctalia/plugins/run-command`, подставив каталог своего плагина.
