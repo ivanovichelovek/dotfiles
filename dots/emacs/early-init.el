@@ -31,7 +31,7 @@
 (setq package-enable-at-startup nil)
 
 ;; This whole directory (user-emacs-directory) is going to be a symlink
-;; into the niri-config git repo (dots/emacs) — same treatment as
+;; into the dotfiles git repo (dots/emacs) — same treatment as
 ;; ~/.config/fish. Downloaded packages, the compiled epdfinfo server and
 ;; native-comp's .eln cache do NOT belong in a git repo (easily gigabytes,
 ;; none of it hand-written), the way lazy.nvim's plugins live in

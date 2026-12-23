@@ -66,7 +66,7 @@ USER_ENT=$({ getent passwd "$USER_NAME" || true; })
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 DESKTOP_SRC="$REPO_ROOT/share/applications/zen.desktop"
-[[ -f $DESKTOP_SRC ]] || die "$DESKTOP_SRC not found — is this the niri-config repo?"
+[[ -f $DESKTOP_SRC ]] || die "$DESKTOP_SRC not found — is this the dotfiles repo?"
 
 # ─── which version is out, and which is installed ───────────────────────────
 step "Latest release"

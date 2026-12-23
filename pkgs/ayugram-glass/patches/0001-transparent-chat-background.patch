@@ -1,0 +1,22 @@
+--- a/Telegram/SourceFiles/window/section_widget.cpp
++++ b/Telegram/SourceFiles/window/section_widget.cpp
+@@ -396,6 +396,19 @@
+ 		QSize fill,
+ 		QRect clip,
+ 		bool paused) {
++	// Glass: a theme whose window background is translucent wants the
++	// desktop behind the window to show through the chat too. The window
++	// already has an alpha channel (lib_ui sets WA_TranslucentBackground),
++	// but a wallpaper picture is laid over opaque white, so the picture is
++	// dropped for the translucent window colour; the compositor blurs what
++	// is behind. Opaque themes are untouched.
++	if (st::windowBg->c.alpha() < 255) {
++		// Fully transparent: nothing at all, the window's own tint shows.
++		if (st::windowBg->c.alpha()) {
++			p.fillRect(clip, st::windowBg);
++		}
++		return;
++	}
+ 	const auto &background = theme->background();
+ 	if (background.colorForFill) {
+ 		p.fillRect(clip, *background.colorForFill);

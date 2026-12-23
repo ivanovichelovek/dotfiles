@@ -2,7 +2,7 @@
 
 Registered with noctalia as a plugin source of kind `path`:
 
-    noctalia msg plugins source add niri-config path ~/niri-config/dots/noctalia/plugins
+    noctalia msg plugins source add niri-config path ~/dotfiles/dots/noctalia/plugins
 
 A `path` source is read in place — noctalia loads the plugin straight out of
 this directory (git sources it copies into

@@ -1,4 +1,6 @@
-# niri-config
+# dotfiles
+
+[Программы и обновление](docs/packages.ru.md). Запустите `./update.sh --dry-run` для просмотра или `./update.sh all` для обновления.
 
 *[English version](README.md)*
 
@@ -7,14 +9,22 @@
 [Noctalia](https://noctalia.dev). Зависимостей от iNiR, illogical-impulse и
 Quickshell не осталось.
 
+## Структура
+
+- `dots/` — настройки программ, включая `dots/niri/`.
+- `bin/` — команды рабочего окружения.
+- `share/` — службы, значки и файлы интеграции.
+- `install/` — установка на новой машине.
+- `pkgs/` — локальные пакеты. [AyuGram Glass](pkgs/ayugram-glass/) обновляется командой `./update.sh ayugram`. Для проверки добавьте `--check`.
+
 ## Установка
 
 На чистой Arch-системе `install/bootstrap.sh` делает всё сам — пакеты, AUR-хелпер,
 fish как login shell, greeter, симлинки:
 
 ```fish
-git clone git@github.com:ivanovichelovek/niri-config.git ~/GitHub/niri-config
-cd ~/GitHub/niri-config
+git clone git@github.com:ivanovichelovek/dotfiles.git ~/dotfiles
+cd ~/dotfiles
 sudo ./install/bootstrap.sh
 ```
 
@@ -35,26 +45,26 @@ sudo ./install/bootstrap.sh
 Вручную:
 
 ```fish
-git clone git@github.com:ivanovichelovek/niri-config.git ~/GitHub/niri-config
-ln -s ~/GitHub/niri-config ~/.config/niri
+git clone git@github.com:ivanovichelovek/dotfiles.git ~/dotfiles
+ln -s ~/dotfiles/dots/niri ~/.config/niri
 
 # вспомогательные скрипты, на которые ссылаются бинды
 mkdir -p ~/.local/bin
-ln -s ~/GitHub/niri-config/bin/*  ~/.local/bin/
-ln -s ~/GitHub/niri-config/dots/fish   ~/.config/fish
+ln -s ~/dotfiles/bin/*  ~/.local/bin/
+ln -s ~/dotfiles/dots/fish   ~/.config/fish
 
 # kitty: только файл конфига — themes/ генерирует noctalia
 mkdir -p ~/.config/kitty/themes
-ln -s ~/GitHub/niri-config/dots/kitty/kitty.conf ~/.config/kitty/kitty.conf
-cp    ~/GitHub/niri-config/dots/kitty/theme.conf ~/.config/kitty/themes/noctalia.conf
+ln -s ~/dotfiles/dots/kitty/kitty.conf ~/.config/kitty/kitty.conf
+cp    ~/dotfiles/dots/kitty/theme.conf ~/.config/kitty/themes/noctalia.conf
 
 # telegram: шаблон палитры, который рендерит хук noctalia
 mkdir -p ~/.config/noctalia
-ln -s ~/GitHub/niri-config/dots/telegram ~/.config/noctalia/telegram
+ln -s ~/dotfiles/dots/telegram ~/.config/noctalia/telegram
 
 # лаунчер: строки команды и калькулятора (см. «Лаунчер»)
-ln -s ~/GitHub/niri-config/dots/noctalia/launcher.toml ~/.config/noctalia/launcher.toml
-noctalia msg plugins source add niri-config path ~/GitHub/niri-config/dots/noctalia/plugins
+ln -s ~/dotfiles/dots/noctalia/launcher.toml ~/.config/noctalia/launcher.toml
+noctalia msg plugins source add niri-config path ~/dotfiles/dots/noctalia/plugins
 noctalia msg plugins enable ivanovichelovek/run-command
 noctalia msg plugins enable ivanovichelovek/equals-calc
 
@@ -139,7 +149,7 @@ noctalia переводятся на обои, которые она прино�
 
 ## Локальные переопределения
 
-`config.d/99-local.kdl` не отслеживается git и подключается **последним**. Для
+`dots/niri/config.d/99-local.kdl` не отслеживается git и подключается **последним**. Для
 биндов и переменных окружения побеждает последнее определение, поэтому всё, что
 лежит в этом файле, перекрывает отслеживаемый конфиг, не правя его, — способ
 держать одну машину отличной без вечно грязного рабочего дерева.
@@ -155,14 +165,14 @@ binds {
 `include` жёстко падает на отсутствующем файле, поэтому пустая копия обязана
 существовать: `bootstrap.sh` создаёт её из `99-local.kdl.example`, а при ручной
 установке выполните
-`cp config.d/99-local.kdl.example config.d/99-local.kdl` до запуска niri.
+`cp dots/niri/config.d/99-local.kdl.example dots/niri/config.d/99-local.kdl` до запуска niri.
 
 **Блоки `output` — исключение, и лежат они в другом файле.** niri хранит выходы
 списком и ищет разъём через `.iter().find()`, поэтому для одного имени побеждает
 **первый** блок — в противоположность биндам и окружению. Блок `output` в
 `99-local.kdl` проиграет блоку из `90-user-extra.kdl` и будет проигнорирован
 вообще без ошибки. Поэтому пер-машинная конфигурация выходов живёт в
-`config.d/05-local-output.kdl`: так же не отслеживается git и подключается
+`dots/niri/config.d/05-local-output.kdl`: так же не отслеживается git и подключается
 **первым**:
 
 ```kdl
@@ -175,7 +185,7 @@ output "eDP-1" {
 Раз побеждает первый блок целиком, а не сливается с остальными, этот блок
 *заменяет* блок из `90-user-extra.kdl` — повторите в нём всё, что там было,
 включая `position`. У файла та же ловушка с отсутствующим include и то же
-решение: `cp config.d/05-local-output.kdl.example config.d/05-local-output.kdl`.
+решение: `cp dots/niri/config.d/05-local-output.kdl.example dots/niri/config.d/05-local-output.kdl`.
 
 Файловый менеджер в репозитории — **Dolphin**, и используется только он: тема Qt
 в `dots/qt/` существует ради него. Ему обязателен `XDG_MENU_PREFIX` (см.
@@ -247,14 +257,14 @@ layer-shell-клиент и окнами не управляет.
 - `uv tool install git+https://github.com/ivanovichelovek/RandomWallpaper.git`
   (повторный прогон шага переустанавливает его с последнего коммита);
 - `/usr/bin/random-wallpaper` → `~/.local/bin/random-wallpaper`, потому что
-  бинды, тик при входе в `config.d/50-startup.kdl` и
+  бинды, тик при входе в `dots/niri/config.d/50-startup.kdl` и
   `share/applications/random-wallpaper.desktop` зовут его по этому пути;
 - `random-wallpaper --install-timer` — systemd-таймер календарной смены обоев.
   Юниты принадлежат приложению; своих копий в этом репозитории больше нет.
 
 Здесь остаётся только обвязка: `Ctrl+Alt+W` открывает ленту, `Ctrl+Alt+Shift+W`
 — её же на текущем времени года или празднике, `Ctrl+Alt+A` включает и
-выключает смену по календарю (`config.d/90-user-extra.kdl`), правило окна,
+выключает смену по календарю (`dots/niri/config.d/90-user-extra.kdl`), правило окна,
 открывающее `dev.ivanc.RandomWallpaper` в сетке тайлинга, пункт лаунчера и его иконка
 (`share/icons/hicolor/scalable/apps/dev.ivanc.RandomWallpaper.svg`).
 
@@ -463,7 +473,7 @@ browser is being managed by your organization», а раздел обновле�
   каталог установки, ровно как на Windows и macOS; владение root'ом обменяло бы
   баннер про политику на ошибку прав в «Check for updates»;
 - симлинкует **оба** имени, `/usr/bin/zen` и `/usr/bin/zen-browser`: на `Mod+W`
-  в `config.d/70-binds.kdl` запускается второе. `/usr/bin`, а не
+  в `dots/niri/config.d/70-binds.kdl` запускается второе. `/usr/bin`, а не
   `/usr/local/bin`, по той же причине, что и `bookshelf` — бинд или
   desktop-запись работают с `PATH` лаунчера, а не шелла;
 - линкует `share/applications/zen.desktop` в `/usr/share/applications` и
@@ -521,7 +531,7 @@ Locked=1
 профилей по убыванию размера — и только если только что удалил AUR-пакет.
 
 В `application.ini` стоит `RemotingName=zen`, так что app-id остаётся `zen` и
-правила окон в `config.d/` менять не надо. Библиотеки, которые архиву нужны в
+правила окон в `dots/niri/config.d/` менять не надо. Библиотеки, которые архиву нужны в
 рантайме (`gtk3`, `libxt`, `dbus-glib`, `nss`, `mailcap`, `ffmpeg`), внесены в
 список пакетов `bootstrap.sh` — их больше некому подтянуть за собой.
 
@@ -719,7 +729,7 @@ descriptor, где размер в миллиметрах; запасной ва
 верный масштаб внешнего монитора зависит от того, как далеко он стоит, а этого
 sysfs не знает.
 
-Результат пишется в `config.d/05-local-output.kdl` (почему это отдельный файл —
+Результат пишется в `dots/niri/config.d/05-local-output.kdl` (почему это отдельный файл —
 см. [Локальные переопределения](#локальные-переопределения)). При scale 1 файл
 создаётся пустым; уже существующий файл не перезаписывается никогда.
 
@@ -817,7 +827,7 @@ PCI-устройству мультимедийного класса (`0x04*`, �
 
 `bin/niri-pin-window` переключает закрепление на текущем окне: закреплённые окна
 сохраняют полную непрозрачность, когда фокус уходит. Скрипт пишет настоящее
-`window-rule` в генерируемый `config.d/95-pinned.kdl`, который niri подхватывает
+`window-rule` в генерируемый `dots/niri/config.d/95-pinned.kdl`, который niri подхватывает
 при записи.
 
 ```fish

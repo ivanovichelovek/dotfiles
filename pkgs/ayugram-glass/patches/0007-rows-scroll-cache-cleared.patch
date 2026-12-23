@@ -1,0 +1,17 @@
+--- a/Telegram/SourceFiles/ui/rows_scroll_cache.h
++++ b/Telegram/SourceFiles/ui/rows_scroll_cache.h
+@@ -41,8 +41,13 @@
+ 			p.drawImage(0, 0, i->second);
+ 			return;
+ 		}
+-		auto image = QImage(physicalSize, QImage::Format_RGB32);
++		// With alpha, and cleared: rows paint their own background, and a
++		// theme whose background is transparent (glass) paints nothing — an
++		// uninitialised RGB32 image then kept old memory, smearing other rows
++		// and noise over the list while it scrolls.
++		auto image = QImage(physicalSize, QImage::Format_ARGB32_Premultiplied);
+ 		image.setDevicePixelRatio(ratio);
++		image.fill(Qt::transparent);
+ 		paintToImage(image);
+ 		p.drawImage(0, 0, image);
+ 		auto &slot = _images[rowId];

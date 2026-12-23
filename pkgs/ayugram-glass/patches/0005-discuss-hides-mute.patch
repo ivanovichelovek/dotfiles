@@ -1,0 +1,15 @@
+--- a/Telegram/SourceFiles/history/history_widget.cpp
++++ b/Telegram/SourceFiles/history/history_widget.cpp
+@@ -4270,6 +4270,12 @@
+ 					_discuss->clearState();
+ 					_discuss->show();
+ 				}
++				// Glass: Discuss lies on top of Mute in the same rect, its
++				// opaque fill hiding it (and taking its clicks). With
++				// transparent fills both would show, text over text.
++				if (!st::windowBg->c.alpha()) {
++					_muteUnmute->hide();
++				}
+ 			} else {
+ 				_discuss->hide();
+ 			}

@@ -49,7 +49,7 @@ Options:
   -y, --yes          don't ask anything, run every step (for unattended runs)
                      the NVIDIA driver is the one exception: it always asks,
                      and is skipped with a TODO when there is no tty
-  --skip-aur         official repos only (no yay, no chrome/noctalia/…)
+  --skip-aur         skip AUR (no yay, no chrome/yandex-music/…)
   --skip-greeter     don't install or enable a display manager
   --skip-link        install packages only, don't touch ~/.config
   --skip-wallpapers  don't fetch the wallpaper set
@@ -152,7 +152,7 @@ fi
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-[[ -f $REPO_ROOT/config.kdl ]] || { echo "config.kdl not found in $REPO_ROOT" >&2; exit 1; }
+[[ -f $REPO_ROOT/dots/niri/config.kdl ]] || { echo "config.kdl not found in $REPO_ROOT" >&2; exit 1; }
 
 step()  { printf '\n\033[1;34m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
 info()  { printf '    %s\n' "$*"; }
@@ -594,7 +594,7 @@ PKGS=(
     # So it stays on disk and is kept from ever being chosen, in both places
     # that can choose it: [Removed Associations] in share/mimeapps.list, and
     # the FileManager1 D-Bus override in share/dbus-1/services/.
-    telegram-desktop dolphin ark okular imv
+    dolphin ark okular imv
     # Runtime libraries for Zen, which is installed from the upstream tarball
     # (install/zen-install.sh) rather than from a package, so nothing pulls
     # these in on its own. Same list zen-browser-bin declares as its depends:
@@ -712,7 +712,6 @@ fi
 # ─── AUR ────────────────────────────────────────────────────────────────────
 AUR_PKGS=(
     darkly-bin          # Qt style — QT_STYLE_OVERRIDE in 40-environment.kdl
-    noctalia-git        # the shell (v5, native C++ — does NOT need quickshell)
     # zen is deliberately NOT here — it comes from the upstream tarball, in its
     # own step below. See install/zen-install.sh for why.
     google-chrome
@@ -721,10 +720,10 @@ AUR_PKGS=(
 )
 
 if [[ $SKIP_AUR == 1 ]]; then
-    warn "AUR skipped — noctalia, chrome, yandex-music and happ NOT installed"
+    warn "AUR skipped — chrome, yandex-music and happ NOT installed"
     TODO+=("install AUR packages later: yay -S ${AUR_PKGS[*]}")
 elif ! step_ask "AUR packages (${AUR_PKGS[*]})"; then
-    warn "skipped — noctalia, chrome, yandex-music and happ NOT installed"
+    warn "skipped — chrome, yandex-music and happ NOT installed"
     TODO+=("install AUR packages later: yay -S ${AUR_PKGS[*]}")
 else
     step "AUR helper (yay)"
@@ -759,7 +758,7 @@ else
     fi
 
     if (( ! HAVE_YAY )); then
-        warn "no AUR helper — noctalia, chrome, yandex-music and happ NOT installed"
+        warn "no AUR helper — chrome, yandex-music and happ NOT installed"
         TODO+=("install yay, then: yay -S ${AUR_PKGS[*]}")
     else
         step "AUR packages"
@@ -770,6 +769,52 @@ else
             TODO+=("re-run: yay -S ${AUR_PKGS[*]}")
         }
     fi
+fi
+
+# Build the shell directly from upstream, even with --skip-aur.
+if step_ask "Noctalia (GitHub main)"; then
+    NOCT_DIR="$REPO_ROOT/pkgs/noctalia"
+    if ! NOCT_INFO=$(cd "$NOCT_DIR" && as_user env BUILDDIR="$NOCT_DIR" makepkg --printsrcinfo); then
+        warn "could not read Noctalia dependencies"
+        TODO+=("$REPO_ROOT/update.sh noctalia")
+    else
+        mapfile -t NOCT_DEPS < <(awk '$1 == "depends" || $1 == "makedepends" {print $3}' <<< "$NOCT_INFO")
+        if ! pacman -S --needed --noconfirm "${NOCT_DEPS[@]}" ||
+           ! as_user "$NOCT_DIR/update.sh" --build-local ||
+           ! pacman -U --noconfirm "$NOCT_DIR/packages/current.pkg.tar.zst"; then
+            warn "Noctalia installation failed"
+            TODO+=("$REPO_ROOT/update.sh noctalia")
+        fi
+    fi
+fi
+
+# ─── AyuGram (glass) ────────────────────────────────────────────────────────
+# Build the checked-in recipe as the desktop user, without fetching AUR changes.
+if step_ask "AyuGram, glass build (pkgs/ayugram-glass — a long compile)"; then
+    AYU_DIR="$REPO_ROOT/pkgs/ayugram-glass"
+    if ! AYU_INFO=$(cd "$AYU_DIR" && as_user env BUILDDIR="$AYU_DIR" makepkg --printsrcinfo); then
+        warn "could not read AyuGram package metadata"
+        TODO+=("$AYU_DIR/update.sh")
+    else
+        mapfile -t AYU_DEPS < <(awk '$1 == "depends" || $1 == "makedepends" {print $3}' <<< "$AYU_INFO")
+        if ! pacman -S --needed --noconfirm "${AYU_DEPS[@]}"; then
+            warn "AyuGram build dependencies did not install"
+            TODO+=("$AYU_DIR/update.sh")
+        elif ! as_user "$AYU_DIR/update.sh" --build-local; then
+            warn "AyuGram failed to build"
+            TODO+=("$AYU_DIR/update.sh")
+        elif ! AYU_PKG=$(cd "$AYU_DIR" && as_user env BUILDDIR="$AYU_DIR" makepkg --packagelist) ||
+                ! pacman -U --noconfirm "$AYU_DIR/packages/${AYU_PKG##*/}"; then
+            warn "could not install the AyuGram package"
+        else
+            # tg:// and tonsite:// links open in it.
+            as_user xdg-mime default com.ayugram.desktop.desktop \
+                x-scheme-handler/tg x-scheme-handler/tonsite || true
+        fi
+    fi
+else
+    warn "skipped — no Telegram client installed"
+    TODO+=("$REPO_ROOT/pkgs/ayugram-glass/update.sh")
 fi
 
 # ─── Zen ────────────────────────────────────────────────────────────────────
@@ -880,8 +925,8 @@ else
             info "replacing existing symlink"
             rm -f "$NIRI_CFG"
         fi
-        as_user ln -s "$REPO_ROOT" "$NIRI_CFG"
-        info "$NIRI_CFG -> $REPO_ROOT"
+        as_user ln -s "$REPO_ROOT/dots/niri" "$NIRI_CFG"
+        info "$NIRI_CFG -> $REPO_ROOT/dots/niri"
 
         for s in lock-and-suspend niri-toggle-gaps niri-stack-toggle focused-app-watch wlsunset-restart \
                  claude-state noctalia-telegram-theme gcal-add \
@@ -913,7 +958,10 @@ else
         #
         # An `if`, so a failed clone (no network) is a TODO, not the end of
         # the script under `set -e`, and never leaves a dangling link.
-        if as_user uv tool install --quiet --force --reinstall-package randomwallpaper \
+        if pacman -Q random-wallpaper >/dev/null 2>&1; then
+            info "keeping the pacman-managed RandomWallpaper"
+            HAVE_RANDOM_WALLPAPER=1
+        elif as_user uv tool install --quiet --force --reinstall-package randomwallpaper \
                 "git+$RANDOM_WALLPAPER_REPO"; then
             ln -sfn "$USER_HOME/.local/bin/random-wallpaper" /usr/bin/random-wallpaper
             info "random-wallpaper installed, /usr/bin/random-wallpaper -> ~/.local/bin"
@@ -958,7 +1006,7 @@ else
         # kiod6, xdg-desktop-portal-kde). 40-environment.kdl covers what niri
         # spawns and dots/fish covers terminals, but neither reaches these — and
         # any one of them rebuilding ksycoca without the prefix empties the
-        # application index. See config.d/40-environment.kdl for what that costs.
+        # application index. See dots/niri/config.d/40-environment.kdl for what that costs.
         as_user mkdir -p "$USER_HOME/.config/environment.d"
         as_user ln -sf "$REPO_ROOT/share/environment.d/10-xdg-menu-prefix.conf" \
                 "$USER_HOME/.config/environment.d/10-xdg-menu-prefix.conf"
@@ -1043,8 +1091,7 @@ else
         # modified afterwards. That is expected on a machine with a different
         # username, and there is nothing to commit back.
         if [[ $USER_HOME != /home/ivanc ]]; then
-            mapfile -t HARDCODED < <(grep -rl "/home/ivanc" "$REPO_ROOT/config.kdl" \
-                "$REPO_ROOT/config.d" "$REPO_ROOT/share" "$REPO_ROOT/dots" \
+            mapfile -t HARDCODED < <(grep -rl "/home/ivanc" "$REPO_ROOT/share" "$REPO_ROOT/dots" \
                 "$REPO_ROOT/bin" 2>/dev/null || true)
             if [[ ${#HARDCODED[@]} -gt 0 ]]; then
                 as_user sed -i "s|/home/ivanc|$USER_HOME|g" "${HARDCODED[@]}"
@@ -1055,11 +1102,11 @@ else
         # Per-machine overrides. config.kdl includes this unconditionally and a
         # missing include is a hard parse error, so the empty copy has to exist
         # before anything validates the config.
-        if [[ -f $REPO_ROOT/config.d/99-local.kdl ]]; then
+        if [[ -f $REPO_ROOT/dots/niri/config.d/99-local.kdl ]]; then
             info "99-local.kdl already present — left alone"
         else
-            as_user cp "$REPO_ROOT/config.d/99-local.kdl.example" \
-                       "$REPO_ROOT/config.d/99-local.kdl"
+            as_user cp "$REPO_ROOT/dots/niri/config.d/99-local.kdl.example" \
+                       "$REPO_ROOT/dots/niri/config.d/99-local.kdl"
             info "99-local.kdl created from the example (gitignored)"
         fi
 
@@ -1071,7 +1118,7 @@ else
         # it can override those; an output block there would lose to the one in
         # 90-user-extra.kdl and be silently ignored. Hence a file included
         # first. (Checked against niri-config/src/output.rs for niri 26.04.)
-        LOCAL_OUT=$REPO_ROOT/config.d/05-local-output.kdl
+        LOCAL_OUT=$REPO_ROOT/dots/niri/config.d/05-local-output.kdl
         if [[ -f $LOCAL_OUT ]]; then
             info "05-local-output.kdl already present — left alone"
         elif [[ -n $PANEL_SCALE && $PANEL_SCALE != 1 ]]; then
@@ -1103,15 +1150,15 @@ EOF
             if [[ -n $PANEL_LOGICAL_W && $PANEL_LOGICAL_W != 1920 ]]; then
                 warn "external monitor positions assume a 1920-wide internal panel;"
                 warn "this one is $PANEL_LOGICAL_W logical px at scale $PANEL_SCALE"
-                TODO+=("if you use an external monitor, fix its position: config.d/90-user-extra.kdl puts DP-1 at x=1920 but $PANEL_CONN is $PANEL_LOGICAL_W logical px wide")
+                TODO+=("if you use an external monitor, fix its position: dots/niri/config.d/90-user-extra.kdl puts DP-1 at x=1920 but $PANEL_CONN is $PANEL_LOGICAL_W logical px wide")
             fi
         else
-            as_user cp "$REPO_ROOT/config.d/05-local-output.kdl.example" "$LOCAL_OUT"
+            as_user cp "$REPO_ROOT/dots/niri/config.d/05-local-output.kdl.example" "$LOCAL_OUT"
             info "05-local-output.kdl created empty (scale 1 is right for this panel)"
         fi
 
         if command -v niri >/dev/null; then
-            if as_user niri validate -c "$REPO_ROOT/config.kdl" >/dev/null 2>&1; then
+            if as_user niri validate -c "$REPO_ROOT/dots/niri/config.kdl" >/dev/null 2>&1; then
                 info "niri validate: config is valid"
             else
                 warn "niri validate FAILED — run 'niri validate' and fix before logging in"
@@ -1122,7 +1169,7 @@ EOF
         as_user mkdir -p "$USER_HOME/Pictures/Wallpapers" "$USER_HOME/Pictures/Screenshots"
     else
         warn "~/.config/niri not linked — niri will start on its own defaults"
-        TODO+=("link the config: ln -s $REPO_ROOT ~/.config/niri (and bin/ into ~/.local/bin)")
+        TODO+=("link the config: ln -s $REPO_ROOT/dots/niri ~/.config/niri (and bin/ into ~/.local/bin)")
     fi
 
     if step_ask "fish config"; then
@@ -1281,10 +1328,10 @@ EOF
         # in the settings file seeded above — so it is there only on a fresh
         # seed, and only correct when the clone sits at the path the seed names.
         PLUGIN_SRC="$REPO_ROOT/dots/noctalia/plugins"
-        SEEDED_SRC="$USER_HOME/niri-config/dots/noctalia/plugins"
+        SEEDED_SRC="$USER_HOME/dotfiles/dots/noctalia/plugins"
         if grep -q 'name = "niri-config"' "$NOCTALIA_SETTINGS" 2>/dev/null; then
             if [[ $PLUGIN_SRC != "$SEEDED_SRC" ]]; then
-                as_user sed -i "s|~/niri-config/dots/noctalia/plugins|$PLUGIN_SRC|" "$NOCTALIA_SETTINGS"
+                as_user sed -i "s|~/dotfiles/dots/noctalia/plugins|$PLUGIN_SRC|" "$NOCTALIA_SETTINGS"
                 info "plugin source points at $PLUGIN_SRC"
             fi
         else
@@ -1423,14 +1470,10 @@ EOF
         warn "tuigreet is text-only — no wallpaper"
         ;;
     noctalia)
-        if ! pacman -S --needed --noconfirm greetd; then
-            warn "could not install greetd"
-            TODO+=("install the greeter: pacman -S greetd")
+        if ! pacman -S --needed --noconfirm greetd noctalia-greeter; then
+            warn "Cannot install Noctalia greeter. Leaving the login configuration unchanged."
+            exit 1
         fi
-        as_user yay -S --needed --noconfirm --sudoloop noctalia-greeter || {
-            warn "noctalia-greeter failed to build"
-            TODO+=("install a greeter manually, or re-run with --greeter regreet")
-        }
         install -d -m 0755 /etc/greetd
         cat >/etc/greetd/config.toml <<'EOF'
 [terminal]
@@ -1500,7 +1543,7 @@ step "Done"
 cat <<EOF
 
   Installed for: $USER_NAME
-  niri config:   $( ((DID_LINK_CONFIG)) && echo "~/.config/niri -> $REPO_ROOT" || echo "NOT linked — step skipped")
+  niri config:   $( ((DID_LINK_CONFIG)) && echo "~/.config/niri -> $REPO_ROOT/dots/niri" || echo "NOT linked — step skipped")
   shell:         $( ((DID_CHANGE_SHELL)) && echo "fish" || echo "$CURRENT_SHELL — unchanged")
   greeter:       $([[ $SKIP_GREETER == 1 ]] && echo "none" || echo "$GREETER")
 
@@ -1512,9 +1555,9 @@ cat <<EOF
     panel   $PANEL_SUMMARY
 
   Override any of that by re-running with --cpu, --gpu or --audio.
-  The panel scale lives in config.d/05-local-output.kdl — edit it freely.
+  The panel scale lives in dots/niri/config.d/05-local-output.kdl — edit it freely.
 
-  Workspaces and their apps (see config.d/90-user-extra.kdl):
+  Workspaces and their apps (see dots/niri/config.d/90-user-extra.kdl):
     term   kitty
     web    zen, google-chrome
     chat   telegram
@@ -1538,5 +1581,5 @@ cat <<'EOF'
     niri msg windows
 
   'happ' in particular is a guess: happ-desktop-bin ships no .desktop file.
-  Fix the rule in config.d/90-user-extra.kdl if the real app-id differs.
+  Fix the rule in dots/niri/config.d/90-user-extra.kdl if the real app-id differs.
 EOF

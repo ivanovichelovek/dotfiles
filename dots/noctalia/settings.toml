@@ -67,7 +67,7 @@ enabled = [ "ivanovichelovek/run-command", "ivanovichelovek/equals-calc" ]
 
     [[plugins.source]]
     kind = "path"
-    location = "~/niri-config/dots/noctalia/plugins"
+    location = "~/dotfiles/dots/noctalia/plugins"
     name = "niri-config"
 
 [shell]

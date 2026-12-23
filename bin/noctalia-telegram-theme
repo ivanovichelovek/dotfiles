@@ -17,7 +17,7 @@
 set -euo pipefail
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-# ~/.config/noctalia/telegram is a symlink into the niri-config repo; nothing
+# ~/.config/noctalia/telegram is a symlink into the dotfiles repo; nothing
 # generated is written there.
 template="${NOCTALIA_TG_TEMPLATE:-$config_home/noctalia/telegram/colors.tdesktop-theme}"
 android_template="${NOCTALIA_TG_ANDROID_TEMPLATE:-$config_home/noctalia/telegram/colors.attheme}"

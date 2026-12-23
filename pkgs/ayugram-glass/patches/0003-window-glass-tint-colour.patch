@@ -1,0 +1,10 @@
+--- a/Telegram/lib_ui/ui/colors.palette
++++ b/Telegram/lib_ui/ui/colors.palette
+@@ -20,6 +20,7 @@
+ windowActiveTextFg: #168acd; // online blue: fallback for active text like online status
+ windowShadowFg: #000000; // black: fallback for shadow
+ windowShadowFgFallback: #f1f1f1; // gray: fallback for shadow without opacity
++windowGlassTint: #00000000; // glass (ayugram-glass): the one tint over a see-through window, painted when windowBg is fully transparent
+ 
+ shadowFg: #00000018; // most shadows (including opacity)
+ slideFadeOutBg: #0000003c; // slide animation (chat to profile) fade out filling

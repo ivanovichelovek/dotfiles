@@ -1,0 +1,13 @@
+--- a/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+@@ -3823,7 +3823,9 @@
+ 		return;
+ 	}
+ 	if (cached.band.size() != size) {
+-		cached.band = QImage(size, QImage::Format_RGB32);
++		// With alpha: a theme whose dialogsBg is transparent (glass) got a
++		// black band behind animated previews from Format_RGB32.
++		cached.band = QImage(size, QImage::Format_ARGB32_Premultiplied);
+ 		cached.band.setDevicePixelRatio(ratio);
+ 		cached.bandDirty = true;
+ 	}

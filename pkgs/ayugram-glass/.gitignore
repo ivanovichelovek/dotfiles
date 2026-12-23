@@ -1,0 +1,9 @@
+src/
+pkg/
+tmp/
+packages/
+.update.*
+*.pkg.tar.*
+*.tar.gz
+*.log
+*.bundle

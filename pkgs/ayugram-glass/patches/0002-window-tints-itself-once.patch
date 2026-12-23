@@ -1,0 +1,106 @@
+--- a/Telegram/lib_ui/ui/platform/ui_platform_window.cpp
++++ b/Telegram/lib_ui/ui/platform/ui_platform_window.cpp
+@@ -18,6 +18,9 @@
+ #include "styles/palette.h"
+ 
+ #include <QtCore/QCoreApplication>
++#include <QtCore/QTimer>
++#include <QtCore/QFile>
++#include <QtCore/QTextStream>
+ #include <QtGui/QWindow>
+ #include <QtGui/QtEvents>
+ 
+@@ -394,6 +397,59 @@
+ 		updateRoundingOverlay();
+ 	}, _body->lifetime());
+ 
++	// Glass: a theme whose windowBg is fully transparent leaves every panel
++	// unfilled, and the window tints itself once, here, with
++	// windowGlassTint — one layer of colour over the desktop the compositor
++	// blurs, instead of a layer per nested panel.
++	_body->paintRequest(
++	) | rpl::filter([] {
++		return !st::windowBg->c.alpha();
++	}) | rpl::on_next([=](QRect clip) {
++		auto p = QPainter(_body);
++		p.setCompositionMode(QPainter::CompositionMode_Source);
++		p.fillRect(clip, st::windowGlassTint);
++	}, _body->lifetime());
++
++	// AYUGRAM_GLASS_DEBUG=<file>: a while after the window shows, write
++	// every visible widget in it to <file>, with what decides whether the
++	// tint reaches it. (A file: Telegram's log handler drops qWarning.)
++	if (qEnvironmentVariableIsSet("AYUGRAM_GLASS_DEBUG")) {
++		QTimer::singleShot(8000, window(), [=] {
++			if (!window()->isVisible()) {
++				return;          // every window has a helper; hidden ones say nothing
++			}
++			auto file = QFile(qEnvironmentVariable("AYUGRAM_GLASS_DEBUG"));
++			if (!file.open(QIODevice::WriteOnly | QIODevice::Append)) {
++				return;
++			}
++			auto out = QTextStream(&file);
++			const auto dump = [&](auto &&self, QWidget *w, int depth) -> void {
++				if (!w->isVisible()) {
++					return;
++				}
++				const auto g = QRect(w->mapTo(window(), QPoint()), w->size());
++				out << QString(depth * 2, ' ')
++					<< w->metaObject()->className() << ' '
++					<< w->objectName() << ' '
++					<< g.x() << ',' << g.y() << ' '
++					<< g.width() << 'x' << g.height()
++					<< (w->testAttribute(Qt::WA_OpaquePaintEvent) ? " OPAQUE" : "")
++					<< (w->autoFillBackground() ? " AUTOFILL" : "")
++					<< (w->testAttribute(Qt::WA_NoSystemBackground) ? " NOSYSBG" : "")
++					<< (w->testAttribute(Qt::WA_TranslucentBackground) ? " TRANSLUCENT" : "")
++					<< (w->isWindow() ? " WINDOW" : "")
++					<< (w->testAttribute(Qt::WA_NativeWindow) ? " NATIVE" : "")
++					<< '\n';
++				for (const auto child : w->children()) {
++					if (child->isWidgetType()) {
++						self(self, static_cast<QWidget*>(child), depth + 1);
++					}
++				}
++			};
++			dump(dump, window(), 0);
++		});
++	}
++
+ 	window()->paintRequest(
+ 	) | rpl::filter([=] {
+ 		return !hasShadow() && !resizeArea().isNull();
+@@ -562,6 +618,33 @@
+ }
+ 
+ bool DefaultWindowHelper::eventFilter(QObject *obj, QEvent *e) {
++	// Glass: a widget that promises to paint all of itself opaquely
++	// (WA_OpaquePaintEvent, the chat list among them) keeps Qt from painting
++	// the window body under it — and so from painting the tint, leaving bare
++	// desktop behind its text. With nothing opaque left in such a theme,
++	// the promise is withdrawn as each widget of this window is shown.
++	// Checked again at every paint: some widgets set the flag after they
++	// are shown, and one still opaque makes Qt skip clearing its region —
++	// it then paints rows over the last frame's, smearing as it scrolls.
++	if ((e->type() == QEvent::Polish
++			|| e->type() == QEvent::Show
++			|| e->type() == QEvent::Paint)
++		&& !st::windowBg->c.alpha()
++		&& obj->isWidgetType()) {
++		const auto widget = static_cast<QWidget*>(obj);
++		if (widget->testAttribute(Qt::WA_OpaquePaintEvent)
++			&& (widget == window() || window()->isAncestorOf(widget))) {
++			widget->setAttribute(Qt::WA_OpaquePaintEvent, false);
++			if (e->type() == QEvent::Paint) {
++				widget->update();
++			}
++		}
++		if (widget == window()
++			&& widget->testAttribute(Qt::WA_NoSystemBackground)) {
++			widget->setAttribute(Qt::WA_NoSystemBackground, false);
++		}
++	}
++
+ 	// doesn't work with RpWidget::events() for some reason
+ 	if (e->type() == QEvent::MouseMove
+ 		&& obj->isWidgetType()

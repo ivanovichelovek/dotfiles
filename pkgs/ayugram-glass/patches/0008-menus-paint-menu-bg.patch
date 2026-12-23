@@ -1,0 +1,24 @@
+--- a/Telegram/lib_ui/ui/widgets/widgets.style
++++ b/Telegram/lib_ui/ui/widgets/widgets.style
+@@ -961,8 +961,8 @@
+ defaultMenu: Menu {
+ 	skip: 0px;
+ 
+-	itemBg: windowBg;
+-	itemBgOver: windowBgOver;
++	itemBg: menuBg;
++	itemBgOver: menuBgOver;
+ 	itemFg: windowFg;
+ 	itemFgOver: windowFgOver;
+ 	itemFgDisabled: menuFgDisabled;
+--- a/Telegram/SourceFiles/ui/chat/chat.style
++++ b/Telegram/SourceFiles/ui/chat/chat.style
+@@ -1314,7 +1314,7 @@
+ }
+ 
+ saveMusicInfoMenu: Menu(defaultMenu) {
+-	itemBgOver: windowBg;
++	itemBgOver: menuBg;
+ 	itemFgOver: windowFg;
+ 	itemPadding: margins(17px, 4px, 17px, 3px);
+ }

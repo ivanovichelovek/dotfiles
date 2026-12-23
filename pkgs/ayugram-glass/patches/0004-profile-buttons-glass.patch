@@ -1,0 +1,20 @@
+--- a/Telegram/SourceFiles/info/profile/info_profile_top_bar.cpp
++++ b/Telegram/SourceFiles/info/profile/info_profile_top_bar.cpp
+@@ -4029,9 +4029,14 @@
+ 		};
+ 	} else {
+ 		return TopBarActionButtonStyle{
+-			.bgColor = anim::with_alpha(
+-				st::boxBg->c,
+-				1. - st::infoProfileTopBarActionButtonBgOpacity),
++			// Glass (windowBg fully transparent): boxBg is the near-opaque
++			// fill of real boxes, a whitish patch here; take the hover wash
++			// the rest of the window uses instead.
++			.bgColor = !st::windowBg->c.alpha()
++				? st::windowBgOver->c
++				: anim::with_alpha(
++					st::boxBg->c,
++					1. - st::infoProfileTopBarActionButtonBgOpacity),
+ 			.fgColor = std::nullopt,
+ 			.shadowColor = Window::Theme::IsNightMode()
+ 				? std::nullopt
