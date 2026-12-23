@@ -24,6 +24,10 @@ if step_ask "Official packages (${#PKGS[@]} from the repos)"; then
         TODO+=("re-run the package install: pacman -Syu --needed ${PKGS[*]}")
     fi
 
+    if ! install_shapes_font; then
+        TODO+=("CustomTkinter font: rerun ./dotfiles install fonts")
+    fi
+
     # Microcode only takes effect once it is referenced from the boot entry.
     # grub-mkconfig finds either vendor's image on its own, so the only
     # vendor-specific thing here is what the messages name.

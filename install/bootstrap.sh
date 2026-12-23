@@ -48,6 +48,7 @@ if (( PLAN )); then
 fi
 source "$SCRIPT_DIR/lib/context.sh"
 source "$SCRIPT_DIR/lib/packages.sh"
+source "$SCRIPT_DIR/lib/fonts.sh"
 if [[ -z $ONLY || $ONLY == system || $ONLY == niri ]]; then
     source "$SCRIPT_DIR/lib/hardware.sh"
 fi

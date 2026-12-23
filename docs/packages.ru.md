@@ -37,7 +37,7 @@
 | Архивы и оформление | `unarchiver`, `plasma-integration`, `kde-cli-tools`, `kvantum` |
 | Буфер обмена, снимки и ввод | `cliphist`, `wl-clipboard`, `grim`, `slurp`, `wlsunset`, `keyd` |
 | Звук | `pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber` |
-| Шрифты | [Noto, Emoji, CJK, JetBrains Mono и Nerd Font, Adwaita, Ghostscript, Hack, Liberation, Roboto](../install/packages/fonts.list). Отдельная установка через `./dotfiles install fonts` |
+| Шрифты | [Noto, Emoji, CJK, JetBrains Mono и Nerd Font, Adwaita, Ghostscript, Hack, Liberation, Roboto](../install/packages/fonts.list) и [значки CustomTkinter](../share/fonts/customtkinter/). Отдельная установка через `./dotfiles install fonts` |
 | Система и сеть | `git`, `curl`, `wget`, `unzip`, `man-db`, `bluez`, `bluez-utils`, `networkmanager` |
 
 Для изображений используется imv, для видео — VLC. Пакет `vlc-plugins-extra` подтягивает дополнительные модули. DCA и FFmpeg указаны отдельно. Посмотреть установленные модули можно командой `pacman -Qq | grep '^vlc-plugin'`.

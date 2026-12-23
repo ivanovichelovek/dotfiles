@@ -45,6 +45,24 @@ grep -qx ttf-jetbrains-mono-nerd "$scratch/fonts"
 while read -r font; do
     [[ $font == "# "* ]] || grep -qxF "$font" "$scratch/default-arch"
 done <"$scratch/fonts"
+(
+    source install/lib/fonts.sh
+    USER_HOME="$HOME"
+    REPO_ROOT=$PWD
+    as_user() { "$@"; }
+    fc-cache() { :; }
+    step_ask() { return 0; }
+    pacman() { [[ " $* " == *" ttf-roboto "* ]]; }
+    SCRIPT_DIR="$PWD/install"
+    name=CustomTkinter_shapes_font.otf
+    dst="$HOME/.local/share/fonts/$name"
+    source install/modules/fonts.sh
+    cmp "$dst" "share/fonts/customtkinter/$name"
+    mkdir -p "$HOME/.fonts"
+    mv "$dst" "$HOME/.fonts/$name"
+    install_shapes_font
+    [[ ! -e $dst ]]
+)
 steam_vulkan gpu_packages none
 [[ ${gpu_packages[*]} == 'vulkan-swrast lib32-vulkan-swrast' ]]
 steam_vulkan gpu_packages intel nvidia
