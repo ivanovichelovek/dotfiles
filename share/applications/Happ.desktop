@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Happ
+Exec=/usr/bin/env QT_QPA_FONTDIR=/usr/share/fonts/noto /opt/happ/bin/Happ %f
+Icon=happ
+MimeType=application/x-happ;application/json;
+Categories=Utility;
+Terminal=false

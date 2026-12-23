@@ -41,6 +41,5 @@ cat <<'EOF'
 
     niri msg windows
 
-  'happ' in particular is a guess: happ-desktop-bin ships no .desktop file.
   Fix the rule in dots/niri/config.d/90-user-extra.kdl if the real app-id differs.
 EOF

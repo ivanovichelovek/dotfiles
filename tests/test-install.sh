@@ -12,6 +12,22 @@ mkdir -p "$HOME" "$scratch/repo"
 for file in dotfiles *.sh install/*.sh install/{lib,modules}/*.sh tests/*.sh; do
     bash -n "$file"
 done
+(
+    mkdir -p "$HOME/.local/bin" "$XDG_DATA_HOME/applications"
+    echo previous > "$HOME/.local/bin/happ"
+    ./install/happ.sh
+    ./install/happ.sh
+    [[ $(cat "$HOME/.local/bin/happ.~1~") == previous ]]
+    [[ ! -e $HOME/.local/bin/happ.~2~ ]]
+    desktop="$XDG_DATA_HOME/applications/Happ.desktop"
+    [[ $desktop -ef share/applications/Happ.desktop ]]
+    grep -Fxq 'Exec=/usr/bin/env QT_QPA_FONTDIR=/usr/share/fonts/noto /opt/happ/bin/Happ %f' "$desktop"
+    if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop"; fi
+    sed 's|/opt/happ/bin/Happ|"$HOME/mock-happ"|' "$HOME/.local/bin/happ" > "$HOME/test-happ"
+    printf '%s\n' '#!/bin/sh' 'test "$QT_QPA_FONTDIR" = /usr/share/fonts/noto && test "$#" = 1 && test "$1" = "test file"' > "$HOME/mock-happ"
+    chmod +x "$HOME/mock-happ"
+    sh "$HOME/test-happ" "test file"
+)
 for name in $(./dotfiles list); do
     [[ -s install/modules/$name.sh && $(./dotfiles plan "$name") == "$name" ]]
 done
@@ -137,7 +153,7 @@ pacman() { return 1; }
 as_user() {
     case $1 in
         uv|systemctl|gtk-update-icon-cache|update-desktop-database) return 1 ;;
-        mkdir|ln|cp|mv|rm|niri|"$SCRIPT_DIR/render.py"|"$SCRIPT_DIR/plugin-source.py") "$@" ;;
+        mkdir|ln|cp|mv|rm|niri|"$SCRIPT_DIR/render.py"|"$SCRIPT_DIR/plugin-source.py"|"$SCRIPT_DIR/happ.sh") "$@" ;;
         *) echo "Unexpected command: $1" >&2; exit 1 ;;
     esac
 }

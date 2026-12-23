@@ -12,7 +12,7 @@
 | Ghostty | Ссылка на [config.ghostty](../dots/ghostty/config.ghostty). Палитра хранится отдельно в `~/.config/ghostty/themes/noctalia` |
 | Noctalia | Ссылки на [панель](../dots/noctalia/bar.toml) и [меню](../dots/noctalia/launcher.toml). Основные настройки копируются в `~/.local/state/noctalia/settings.toml` |
 | Обработчики файлов | Копия [mimeapps.list](../share/mimeapps.list) в `~/.config/`, если файла ещё нет |
-| Happ | Копии JSON в `~/.config/Happ/`. Подписки добавьте вручную |
+| Happ | Копии JSON в `~/.config/Happ/`. Подписки добавьте вручную. Для исправления кириллицы и эмодзи в уже установленном Happ выполните `./install/happ.sh` из корня dotfiles без sudo, полностью закройте Happ и откройте через меню или командой `happ`. Модуль `apps` делает это при установке ярлыков |
 | Приложения Qt | Копии настроек в `~/.config/`. [Как работает оформление](../dots/qt/README.md) |
 
 Чтобы проверить путь, выполните `readlink -f ~/.config/yazi`. Чтобы сравнить настройки Noctalia с версией в репозитории, выполните следующую команду.

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Happ's bundled Qt may miss Cyrillic and emoji even with working fontconfig.
+export QT_QPA_FONTDIR=/usr/share/fonts/noto
+exec /opt/happ/bin/Happ "$@"

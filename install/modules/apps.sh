@@ -33,6 +33,10 @@ if step_ask "app configs"; then
     as_user "$SCRIPT_DIR/plugin-source.py" --repair ||
         TODO+=("check Noctalia plugins with ./doctor.sh")
 
+    if [[ -x /opt/happ/bin/Happ ]]; then
+        as_user "$SCRIPT_DIR/happ.sh"
+    fi
+
     # Happ: the sing-box config and the routing rules only. subs.db holds the
     # server subscriptions — credentials — and is gitignored, so it has to be
     # re-added by hand from the app.

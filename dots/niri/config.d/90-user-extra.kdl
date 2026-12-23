@@ -68,7 +68,7 @@ window-rule {
 }
 
 // vpn (happ) — app-id read off a running window with `niri msg windows`.
-// Capital H, exactly "Happ"; happ-desktop-bin ships no .desktop file to check.
+// The app-id is case-sensitive: Happ.
 window-rule {
     match app-id="Happ"
     open-on-workspace "vpn"
