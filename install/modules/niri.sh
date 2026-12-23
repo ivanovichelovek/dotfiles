@@ -16,7 +16,7 @@ if step_ask "niri config"; then
     info "$NIRI_CFG -> $REPO_ROOT/dots/niri"
 
     for s in lock-and-suspend niri-toggle-gaps niri-stack-toggle niri-pin-window niri-flip-screen focused-app-watch wlsunset-restart \
-             noctalia-telegram-theme \
+             noctalia-telegram-theme sync-greeter-wallpaper \
              unar-here fix-legacy-names filemanager1-dispatch; do
         as_user ln -sf "$REPO_ROOT/bin/$s" "$USER_HOME/.local/bin/$s"
     done

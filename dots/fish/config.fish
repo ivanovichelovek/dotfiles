@@ -38,18 +38,17 @@ end
 set -gx EDITOR "zeditor --wait"
 set -gx VISUAL "zeditor --wait"
 
-fzf --fish | source
 # Use fd to generate candidates for fzf
 set -gx FZF_DEFAULT_COMMAND 'fd --hidden --strip-cwd-prefix --exclude .git'
 set -gx FZF_CTRL_T_COMMAND "$FZF_DEFAULT_COMMAND"
 set -gx FZF_ALT_C_COMMAND 'fd --type d --hidden --strip-cwd-prefix --exclude .git'
 
 # Enable fzf key bindings in interactive shells
-if status is-interactive
+if status is-interactive; and type -q fzf
     fzf --fish | source
 end
 
-if status is-interactive
+if status is-interactive; and test -r ~/.local/share/fzf-git.sh/fzf-git.fish
     source ~/.local/share/fzf-git.sh/fzf-git.fish
 end
 
@@ -57,7 +56,7 @@ set -gx FZF_CTRL_T_OPTS "--preview 'bat -n --color=always --line-range :500 {}'"
 set -gx FZF_ALT_C_OPTS "--preview 'eza --tree --color=always {} | head -200'"
 
 # TheFuck aliases
-if status is-interactive
+if status is-interactive; and type -q thefuck
     thefuck --alias | source
     thefuck --alias fk | source
 end
